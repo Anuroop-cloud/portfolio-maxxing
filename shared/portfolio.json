@@ -1,0 +1,437 @@
+{
+  "meta": {
+    "siteTitle": "Anuroop Phukan — Backend & AI Systems Engineer",
+    "brand": "ANUROOP PHUKAN"
+  },
+  "person": {
+    "name": "Anuroop Phukan",
+    "headline": "Backend & AI Systems Engineer",
+    "focus": [
+      "Backend & AI Systems",
+      "Distributed Systems",
+      "Authorization & Security"
+    ],
+    "summary": "I build backend and AI systems that stay correct under failure: multi-tenant authorization, fault-tolerant agent runtimes, and compilers for policy languages.",
+    "location": "Vellore, India",
+    "email": "anuroopphukan@gmail.com",
+    "phone": "+91 9989284448",
+    "showPhone": false,
+    "photo": "",
+    "links": [
+      {
+        "label": "GitHub",
+        "href": "https://github.com/Anuroop-cloud"
+      },
+      {
+        "label": "LinkedIn",
+        "href": ""
+      }
+    ]
+  },
+  "hero": {
+    "badge": "B.TECH CSE (DATA SCIENCE) // VIT VELLORE",
+    "watermark": [
+      "BACKEND",
+      "& AI SYSTEMS",
+      "ENGINEER"
+    ],
+    "statusLine": "NOW // SWE INTERN @ HEALTHSUTRA",
+    "tags": [
+      "// AI AGENTS",
+      "// MULTI-TENANT RBAC",
+      "// COMPILERS"
+    ],
+    "strip": [
+      "PYTHON",
+      "TYPESCRIPT",
+      "FASTAPI",
+      "LANGGRAPH",
+      "MONGODB",
+      "DOCKER"
+    ]
+  },
+  "domains": [
+    {
+      "title": "AI Agents & LLM Systems",
+      "summary": "Runtimes that keep multi-agent systems healthy: supervision, scheduling, rate limiting, and recovery when agents loop, stall, or overflow context.",
+      "tags": [
+        "LangGraph",
+        "asyncio",
+        "Pydantic",
+        "Tool calling"
+      ],
+      "evidence": [
+        "BOSSman",
+        "MeetingMind",
+        "DataAnnotation"
+      ]
+    },
+    {
+      "title": "Applied AI / ML",
+      "summary": "Structured LLM extraction with validation and retries, and classical + transformer models for low-resource Indian-language text.",
+      "tags": [
+        "Gemini",
+        "scikit-learn",
+        "IndicBERT",
+        "LLM evaluation"
+      ],
+      "evidence": [
+        "SurakshaAI",
+        "MeetingMind",
+        "DataAnnotation"
+      ]
+    },
+    {
+      "title": "Backend & Distributed Systems",
+      "summary": "Async APIs, event buses, schedulers, and debugging failures that cross service, storage, and queue boundaries.",
+      "tags": [
+        "FastAPI",
+        "Node.js",
+        "Event-driven",
+        "Docker"
+      ],
+      "evidence": [
+        "HealthSutra",
+        "BOSSman",
+        "P2P-GPU"
+      ]
+    },
+    {
+      "title": "Databases & Data Modeling",
+      "summary": "Document models for multi-tenant memberships and permissions, full-text retrieval, and schemas that keep tenants isolated.",
+      "tags": [
+        "MongoDB",
+        "PostgreSQL",
+        "Full-text search"
+      ],
+      "evidence": [
+        "HealthSutra",
+        "MeetingMind"
+      ]
+    },
+    {
+      "title": "Security & Authorization",
+      "summary": "Multi-tenant RBAC with role defaults and user-level overrides, plus a compiled policy language with fuzz and differential testing.",
+      "tags": [
+        "RBAC",
+        "Multi-tenancy",
+        "AuthN/AuthZ",
+        "Fuzzing"
+      ],
+      "evidence": [
+        "HealthSutra",
+        "SecureFlow"
+      ]
+    },
+    {
+      "title": "Compilers & Languages",
+      "summary": "A full compiler pipeline for an authorization DSL, from LL(1) parsing through IR optimization to a bytecode VM.",
+      "tags": [
+        "Parsing",
+        "IR",
+        "Bytecode VM"
+      ],
+      "evidence": [
+        "SecureFlow"
+      ]
+    },
+    {
+      "title": "Frontend & Product Design",
+      "summary": "Editorial, motion-heavy interfaces in React and TypeScript, including a live voice agent and 3D hero for a studio site.",
+      "tags": [
+        "React",
+        "TypeScript",
+        "Spline",
+        "Design systems"
+      ],
+      "evidence": [
+        "Jidou",
+        "HealthSutra"
+      ]
+    }
+  ],
+  "experience": [
+    {
+      "company": "HealthSutra",
+      "role": "Software Engineering Intern",
+      "type": "Internship",
+      "location": "Remote",
+      "start": "Apr 2026",
+      "end": "Present",
+      "highlights": [
+        "Architected a multi-tenant RBAC system across doctor and lab portals with tenant-isolated authorization, role defaults, and user-level overrides for view, edit, review, verify, and revert actions on protected APIs.",
+        "Redesigned authorization data models for multi-tenant user memberships and permission defaults in MongoDB, enforced consistently across Node.js/Python REST APIs.",
+        "Built clinician-facing workflows for report review, verification, health-summary management, and document processing across React portals and backend services.",
+        "Debugged production incidents end-to-end across React, APIs, MongoDB, S3 storage, authentication, and async pipelines."
+      ]
+    },
+    {
+      "company": "DataAnnotation",
+      "role": "AI Coding Evaluator",
+      "type": "Contract",
+      "location": "Remote",
+      "start": "2026",
+      "end": "Present",
+      "highlights": [
+        "Evaluate LLM-generated code for correctness, efficiency, security, and adherence to instructions across Python and other languages.",
+        "Write detailed rationales and rank model responses to produce training and evaluation data for code-generation models."
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "slug": "bossman",
+      "title": "BOSSman",
+      "tagline": "Self-healing multi-agent control plane",
+      "stack": [
+        "Python",
+        "asyncio",
+        "LangGraph",
+        "Pydantic"
+      ],
+      "role": "Solo project",
+      "highlights": [
+        "Fault-tolerant control plane for LangGraph multi-agent systems, modeled as an event-driven OS: agent registry, task scheduler, async event bus.",
+        "Resource mediator with wait-for-graph cycle detection to prevent deadlocks; token-bucket rate limiters and semaphores to bound API contention.",
+        "Detects retry storms and context overflows via sliding-window aggregation, then recovers with Erlang-style supervision: circuit breaking, context compaction, state rollback."
+      ],
+      "repo": "https://github.com/Anuroop-cloud/bossman",
+      "live": "",
+      "media": {
+        "kind": "video",
+        "src": "",
+        "poster": "",
+        "alt": "BOSSman demo"
+      },
+      "featured": true
+    },
+    {
+      "slug": "jidou",
+      "title": "Jidou",
+      "tagline": "AI automation studio site with a live voice agent",
+      "stack": [
+        "React",
+        "TypeScript",
+        "FastAPI",
+        "MongoDB",
+        "Gemini Live"
+      ],
+      "role": "Founder",
+      "highlights": [
+        "Editorial React + TypeScript site with a Spline 3D hero, served by FastAPI with MongoDB persistence and strict security headers (CSP, HSTS).",
+        "Voice-first quote flow: a Gemini Live agent streams 16 kHz mic audio through a FastAPI WebSocket proxy, fills a project brief live, and drives an audio-reactive particle orb.",
+        "Form fallback with no microphone or AI required, plus an appointments subdomain and an admin dashboard."
+      ],
+      "repo": "",
+      "live": "https://jidou.in",
+      "media": {
+        "kind": "video",
+        "src": "",
+        "poster": "",
+        "alt": "Jidou site walkthrough"
+      },
+      "featured": true
+    },
+    {
+      "slug": "secureflow",
+      "title": "SecureFlow",
+      "tagline": "Authorization policy DSL & compiler",
+      "stack": [
+        "TypeScript",
+        "Compilers",
+        "VM"
+      ],
+      "role": "Solo project",
+      "highlights": [
+        "Full compiler pipeline: lexer, LL(1) recursive-descent parser, semantic analysis, optimizing IR, bytecode generation, and a stack VM.",
+        "Terminal IDE that visualizes every stage (tokens → AST → IR → bytecode → VM trace) with live policy editing and step debugging.",
+        "Policy simulation, dead-code detection, fuzz testing, and differential testing between policy versions."
+      ],
+      "repo": "https://github.com/Anuroop-cloud/secureflow-compiler",
+      "live": "",
+      "media": {
+        "kind": "video",
+        "src": "",
+        "poster": "",
+        "alt": "SecureFlow demo"
+      },
+      "featured": true
+    },
+    {
+      "slug": "meetingmind",
+      "title": "MeetingMind",
+      "tagline": "Meeting intelligence platform",
+      "stack": [
+        "Python",
+        "FastAPI",
+        "Gemini",
+        "MongoDB"
+      ],
+      "role": "Solo project",
+      "highlights": [
+        "Async FastAPI pipeline that turns raw transcripts into structured reports (action items, decisions, blockers, follow-ups) via speaker-aware chunking and Pydantic-validated LLM extraction with retries.",
+        "CLI and tool-calling retrieval interface that answers questions over past meetings using weighted MongoDB full-text search."
+      ],
+      "repo": "https://github.com/Anuroop-cloud/MeetingMind",
+      "live": "",
+      "media": {
+        "kind": "video",
+        "src": "",
+        "poster": "",
+        "alt": "MeetingMind demo"
+      },
+      "featured": true
+    },
+    {
+      "slug": "surakshaai",
+      "title": "SurakshaAI",
+      "tagline": "Multilingual phishing detection",
+      "stack": [
+        "Python",
+        "FastAPI",
+        "scikit-learn",
+        "IndicBERT",
+        "Next.js"
+      ],
+      "role": "36-hour hackathon",
+      "highlights": [
+        "Hybrid ML classifier for scam messages in Indian languages using URL structure, threat cues, suspicious-domain, and language-specific features.",
+        "Served via FastAPI to a Next.js frontend with confidence and threat scores."
+      ],
+      "repo": "https://github.com/Anuroop-cloud/phishbait",
+      "live": "",
+      "media": {
+        "kind": "video",
+        "src": "",
+        "poster": "",
+        "alt": "SurakshaAI demo"
+      },
+      "featured": true
+    }
+  ],
+  "archive": [
+    {
+      "name": "P2P-GPU",
+      "description": "Mini-Colab: distributed GPU/CPU job execution with a coordinator queue, Docker-sandboxed agents, and live log streaming.",
+      "stack": [
+        "Python",
+        "Node.js",
+        "Docker",
+        "WebSockets"
+      ],
+      "repo": "https://github.com/Anuroop-cloud/P2P-GPU"
+    },
+    {
+      "name": "CollabDoc",
+      "description": "Real-time collaborative document editor with room-based docs over Socket.IO.",
+      "stack": [
+        "Node.js",
+        "Socket.IO"
+      ],
+      "repo": "https://github.com/Anuroop-cloud/CollabDoc"
+    },
+    {
+      "name": "CasePilot",
+      "description": "Cyber-crime case portal workspace.",
+      "stack": [
+        "Docker",
+        "Prisma"
+      ],
+      "repo": "https://github.com/Anuroop-cloud/CyberCrime"
+    },
+    {
+      "name": "Weed Rover",
+      "description": "ROS 2 workspace for a laser-weeding rover: URDF model, Gazebo farm simulation, perception and control nodes.",
+      "stack": [
+        "ROS 2",
+        "Gazebo",
+        "Python"
+      ],
+      "repo": "https://github.com/Anuroop-cloud/weed-rover"
+    }
+  ],
+  "skills": [
+    {
+      "label": "Languages",
+      "items": [
+        "Python",
+        "TypeScript",
+        "JavaScript",
+        "SQL",
+        "C++",
+        "Java",
+        "C"
+      ]
+    },
+    {
+      "label": "Backend",
+      "items": [
+        "FastAPI",
+        "Node.js",
+        "Express.js",
+        "REST API design",
+        "asyncio",
+        "Event-driven architecture"
+      ]
+    },
+    {
+      "label": "AI Systems",
+      "items": [
+        "LangGraph",
+        "LangChain",
+        "Gemini",
+        "LLM pipelines",
+        "Structured extraction",
+        "Tool calling",
+        "Pydantic",
+        "LLM evaluation"
+      ]
+    },
+    {
+      "label": "Data & ML",
+      "items": [
+        "MongoDB",
+        "PostgreSQL",
+        "scikit-learn",
+        "IndicBERT",
+        "Pandas",
+        "NumPy"
+      ]
+    },
+    {
+      "label": "Security",
+      "items": [
+        "Authentication",
+        "RBAC",
+        "Multi-tenant authorization",
+        "Fuzz testing"
+      ]
+    },
+    {
+      "label": "Tools",
+      "items": [
+        "Docker",
+        "AWS",
+        "Git",
+        "React.js",
+        "Next.js",
+        "Postman"
+      ]
+    }
+  ],
+  "education": [
+    {
+      "school": "Vellore Institute of Technology",
+      "location": "Vellore, Tamil Nadu",
+      "degree": "B.Tech in Computer Science and Engineering (Data Science)",
+      "detail": "CGPA 8.68 / 10",
+      "end": "Expected 2028"
+    }
+  ],
+  "about": {
+    "paragraphs": [
+      "I'm a Computer Science (Data Science) undergraduate at VIT Vellore who likes the parts of software that have to be right: who is allowed to do what, what happens when a dependency fails, and how a system recovers without a human in the loop.",
+      "At HealthSutra I work on multi-tenant authorization and clinician workflows across React portals and Python/Node services. On my own time I build infrastructure for LLM systems — supervisors, schedulers, compilers — to understand how they fail and how to make them recover."
+    ]
+  }
+}

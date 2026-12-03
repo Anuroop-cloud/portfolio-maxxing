@@ -1,0 +1,38 @@
+/* US Letter, 0.5in side margins (7.5in text width), Computer Modern — mirrors the LaTeX template. */
+.rd-page {
+  --rd-ink: #000;
+  width: 8.5in; min-height: 11in; padding: 0.53in 0.5in 0.4in; background: #fff; color: var(--rd-ink);
+  font-family: "CMU Serif", "Latin Modern Roman", "Computer Modern", Georgia, serif; font-weight: 500;
+  font-size: 11pt; line-height: 1.22; text-align: left; box-sizing: border-box;
+  font-variant-ligatures: common-ligatures;
+}
+.rd-page a { color: inherit; text-decoration: underline; text-underline-offset: 1.5pt; }
+.rd-page b { font-weight: 700; }
+.rd-head { text-align: center; margin-bottom: 7pt; }
+.rd-head h1 { font-size: 24.8pt; font-weight: 700; letter-spacing: 0.01em; line-height: 1.1; margin: 0 0 2pt; }
+.rd-contact, .rd-tagline { font-size: 10pt; margin: 0 0 1pt; }
+.rd-tagline { font-style: italic; }
+.rd-section { margin-top: 5pt; }
+.rd-section h2 {
+  font-size: 12pt; font-weight: 500; font-variant: small-caps; letter-spacing: 0.02em;
+  border-bottom: 0.6pt solid #000; padding-bottom: 1pt; margin: 0 0 4pt;
+}
+.rd-entry { padding-left: 0.15in; margin-bottom: 0; }
+.rd-row { display: flex; justify-content: space-between; gap: 12pt; }
+.rd-sub { font-size: 10pt; }
+.rd-proj { font-size: 10pt; }
+.rd-proj b { font-size: 11pt; }
+.rd-bullets { list-style: disc; margin: 0 0 0 0.15in; word-spacing: -0.45pt; padding-left: 0.183in; font-size: 10pt; } /* text starts 0.483in in, same as LaTeX */
+.rd-bullets li { margin: 0; padding: 0; line-height: 1.2; }
+.rd-bullets li + li { margin-top: -2pt; } /* \vspace{-2pt} after each \resumeItem */
+.rd-bullets li::marker { font-size: 7pt; }
+.rd-bullets strong { font-weight: 700; color: inherit; }
+.rd-skills { padding-left: 0.15in; font-size: 10pt; line-height: 1.25; }
+
+@page { size: letter; margin: 0; }
+@media print {
+  html, body { background: #fff !important; padding: 0 !important; margin: 0 !important; }
+  .no-print { display: none !important; }
+  .rd-page { box-shadow: none !important; margin: 0 !important; }
+  .rd-page a { color: #000; }
+}

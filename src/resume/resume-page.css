@@ -1,0 +1,9 @@
+.rp-wrap { min-height: 100vh; background: #e8e6e1; padding: 24px 12px 48px; }
+html:has(.rp-wrap), html:has(.rp-wrap) body { background: #e8e6e1; padding: 0; }
+.rp-bar { max-width: 8.5in; margin: 0 auto 14px; display: flex; justify-content: space-between; align-items: center;
+  font: 500 14px/1 Inter, system-ui, sans-serif; color: #222; }
+.rp-bar a { color: #222; }
+.rp-bar button { background: #111; color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; cursor: pointer; font-weight: 600; }
+.rp-sheet { overflow-x: auto; }
+.rp-sheet .rd-page { margin: 0 auto; box-shadow: 0 6px 30px rgba(0,0,0,.12); }
+@media print { .rp-wrap { padding: 0; background: #fff; } .rp-sheet { overflow: visible; } }

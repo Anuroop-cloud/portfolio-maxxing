@@ -1,0 +1,114 @@
+/* ==========================================================================
+   Design tokens + reset + page frame.
+   :root holds the default "jidou" theme (from Velvet Fox). Every other theme in
+   themes.css only overrides these variables (plus a few structural tweaks), so
+   the markup never changes between themes.
+   ========================================================================== */
+
+@font-face {
+  font-family: 'Mattone';
+  src: url('/fonts/mattone-900.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+}
+
+:root {
+  /* surfaces */
+  --bg-outer: #030303;
+  --bg: #080808;
+  --bg-2: #0c0c0c;
+  --surface: #121212;
+  --glass: rgba(14, 14, 14, 0.55);
+
+  /* text */
+  --fg: #ffffff;
+  --fg-2: #a3a3a3;
+  --fg-3: #6b6b6b;
+  --fg-4: #383838;
+
+  /* lines */
+  --bw: 1px;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.22);
+  --line-dash: dashed;
+
+  /* accents: one quiet status color, no glow */
+  --accent: #6fcf8e;
+  --accent-ink: #0b0b0b;
+  --watermark: rgba(255, 255, 255, 0.04);
+  --spot: rgba(255, 255, 255, 0.04);
+
+  /* controls */
+  --pill-bg: rgba(255, 255, 255, 0.04);
+  --pill-fg: #ffffff;
+  --pill-border: rgba(255, 255, 255, 0.18);
+  --pill-hover-bg: rgba(255, 255, 255, 0.1);
+  --pill-hover-border: rgba(255, 255, 255, 0.5);
+  --icon-bg: rgba(255, 255, 255, 0.08);
+  --icon-border: rgba(255, 255, 255, 0.15);
+  --icon-hover-bg: #ffffff;
+  --icon-hover-fg: #000000;
+  --chip-bg: rgba(255, 255, 255, 0.025);
+  --chip-fg: var(--fg-2);
+  --chip-border: var(--line);
+
+  /* depth */
+  --shadow-pill: 0 4px 20px rgba(0, 0, 0, 0.45);
+  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-frame: 0 30px 100px rgba(0, 0, 0, 0.95);
+  --hover-lift: translateY(-2px);
+
+  /* shape */
+  --radius-site: 28px;
+  --radius-card: 16px;
+  --radius-pill: 999px;
+  --radius-chip: 6px;
+  --gutter: 16px;
+
+  /* type */
+  --font-display: 'Mattone', 'Barlow', system-ui, sans-serif;
+  --font-title: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Courier New', monospace;
+  --display-case: uppercase;
+  --display-weight: 900;
+  --display-tracking: -0.04em;
+  --display-scale: 1.06;
+  --label-case: uppercase;
+  --body-size: 0.93rem;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html {
+  font-size: 16px;
+  background: var(--bg-outer);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-feature-settings: 'kern' 1, 'liga' 1, 'calt' 1;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  scroll-behavior: smooth;
+}
+body { background: var(--bg-outer); min-height: 100vh; overflow-x: hidden; padding: var(--gutter); }
+img, video { max-width: 100%; }
+button { font: inherit; color: inherit; }
+
+@media (max-width: 768px) {
+  :root { --gutter: 6px; --radius-site: 18px; }
+}
+
+.page-container {
+  background: var(--bg);
+  border-radius: var(--radius-site);
+  border: var(--bw) solid var(--line);
+  overflow: hidden;
+  position: relative;
+  box-shadow: var(--shadow-frame);
+}
+
+/* Boot loader (shown until /api/site resolves or times out) */
+.boot { min-height: 80vh; display: grid; place-items: center; font-family: var(--font-mono); font-size: 0.7rem;
+  letter-spacing: 0.3em; color: var(--fg-3); }

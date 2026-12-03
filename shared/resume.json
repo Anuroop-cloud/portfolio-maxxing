@@ -1,0 +1,169 @@
+{
+  "header": {
+    "name": "Anuroop Phukan",
+    "tagline": "Backend & AI Systems Engineering · Distributed Systems · Authorization & Security",
+    "phone": "+91 9989284448",
+    "email": "anuroopphukan@gmail.com",
+    "location": "",
+    "links": [
+      {
+        "label": "LinkedIn",
+        "url": ""
+      },
+      {
+        "label": "GitHub",
+        "url": "https://github.com/Anuroop-cloud"
+      }
+    ]
+  },
+  "sectionOrder": [
+    "education",
+    "experience",
+    "projects",
+    "skills"
+  ],
+  "education": [
+    {
+      "school": "Vellore Institute of Technology",
+      "location": "Vellore, Tamil Nadu",
+      "degree": "B.Tech in Computer Science and Engineering (Data Science)",
+      "detail": "CGPA: 8.68/10",
+      "start": "",
+      "end": "Expected 2028"
+    }
+  ],
+  "experience": [
+    {
+      "company": "DataAnnotation",
+      "role": "AI Coding Evaluator (Contract)",
+      "location": "Remote",
+      "start": "2026",
+      "end": "Present",
+      "bullets": [
+        "Evaluated **LLM**-generated code for correctness, efficiency, security, and adherence to instructions across **Python** and other languages",
+        "Wrote detailed rationales and ranked model responses to produce training and evaluation data used to improve code-generation models"
+      ]
+    },
+    {
+      "company": "HealthSutra",
+      "role": "Software Engineering Intern",
+      "location": "Remote",
+      "start": "April 2026",
+      "end": "Present",
+      "bullets": [
+        "Architected a **multi-tenant RBAC system** across doctor and lab portals with tenant-isolated **authorization**, role defaults, and user-level overrides for view, edit, review, verify, and revert actions on protected APIs",
+        "Redesigned authorization data models for multi-tenant user memberships and permission defaults in **MongoDB**, enforced consistently across **Node.js/Python REST APIs**",
+        "Built clinician-facing workflows for report review, verification, health-summary management, and document processing across **React** portals and backend services",
+        "Debugged production incidents end-to-end across React, APIs, MongoDB, S3 storage, authentication, and **async** pipelines, tracing root causes across **distributed** components"
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "BOSSman — Self-Healing Multi-Agent Control Plane",
+      "stack": "Python, asyncio, LangGraph, Pydantic",
+      "link": "https://github.com/Anuroop-cloud/bossman",
+      "bullets": [
+        "Built a fault-tolerant control plane for **LangGraph multi-agent** systems modeled as an **event-driven** OS: agent registry, task scheduler, and async event bus",
+        "Prevented multi-agent deadlocks with a resource mediator using **wait-for graph cycle detection**; bounded API contention with token-bucket rate limiters and semaphores",
+        "Detected retry storms and context overflows via sliding-window event aggregation, then recovered using Erlang-style supervision (circuit breaking, context compaction, state rollback) governed by restart budgets and health checks"
+      ]
+    },
+    {
+      "name": "SecureFlow — Authorization Policy DSL & Compiler",
+      "stack": "TypeScript, Compilers, VM",
+      "link": "https://github.com/Anuroop-cloud/secureflow-compiler",
+      "bullets": [
+        "Implemented a full **compiler** pipeline for an **authorization** DSL: lexer, LL(1) recursive-descent parser, semantic analysis, IR with optimization passes, bytecode generation, and a stack VM",
+        "Built a terminal IDE that visualizes every stage (tokens → AST → IR → bytecode → VM trace) with live policy editing and step debugging",
+        "Added policy simulation, dead-code detection, fuzz testing, and differential testing between policy versions"
+      ]
+    },
+    {
+      "name": "MeetingMind — Meeting Intelligence Platform",
+      "stack": "Python, FastAPI, Gemini, MongoDB",
+      "link": "https://github.com/Anuroop-cloud/MeetingMind",
+      "bullets": [
+        "Built an async **FastAPI** pipeline that turns raw transcripts into structured reports (action items, decisions, blockers, follow-up emails) via speaker-aware chunking and **Pydantic**-validated **LLM** extraction with retries",
+        "Added a CLI and **tool-calling retrieval** interface that answers questions over past meetings using weighted **MongoDB** full-text search"
+      ]
+    },
+    {
+      "name": "SurakshaAI — Multilingual Phishing Detection",
+      "stack": "Python, FastAPI, scikit-learn, IndicBERT, Next.js",
+      "link": "https://github.com/Anuroop-cloud/phishbait",
+      "bullets": [
+        "Built a hybrid **ML** classifier for scam messages in Indian languages using URL structure, threat cues, suspicious-domain, and language-specific features, served via **FastAPI** to a **Next.js** frontend with confidence and threat scores"
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "label": "Languages",
+      "items": [
+        "Python",
+        "TypeScript",
+        "JavaScript",
+        "SQL",
+        "C++",
+        "Java",
+        "C"
+      ]
+    },
+    {
+      "label": "Backend",
+      "items": [
+        "FastAPI",
+        "Node.js",
+        "Express.js",
+        "REST API design",
+        "asyncio",
+        "event-driven architecture"
+      ]
+    },
+    {
+      "label": "AI Systems",
+      "items": [
+        "LangGraph",
+        "LangChain",
+        "Gemini",
+        "LLM pipelines",
+        "structured extraction",
+        "tool calling",
+        "Pydantic",
+        "LLM evaluation"
+      ]
+    },
+    {
+      "label": "Data & ML",
+      "items": [
+        "MongoDB",
+        "PostgreSQL",
+        "scikit-learn",
+        "IndicBERT",
+        "Pandas",
+        "NumPy"
+      ]
+    },
+    {
+      "label": "Security",
+      "items": [
+        "Authentication",
+        "RBAC",
+        "multi-tenant authorization",
+        "fuzz testing"
+      ]
+    },
+    {
+      "label": "Tools",
+      "items": [
+        "Docker",
+        "AWS",
+        "Git",
+        "React.js",
+        "Next.js",
+        "Postman"
+      ]
+    }
+  ]
+}
