@@ -1,13 +1,19 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { api } from "./api";
-import { SchemaForm, type Json } from "./SchemaForm";
+import { AddFromContext, SchemaForm, type AddSource, type Json } from "./SchemaForm";
 import { Status, fromError, type StatusState } from "./Status";
 import { useLoad } from "./useLoad";
 import { ResumeActions } from "./ResumeActions";
 import { ResumePreview } from "./ResumePreview";
 import type { Resume } from "../resume/types";
 
-export function ResumeTab() {
+/** The master resume editor. The workspace passes `addFrom` (Profile items for the + Add pickers) and a
+ *  `coach` slot; the editor itself stays as it was. */
+export function ResumeTab({ addFrom, coach }: {
+  addFrom?: (resume: Resume) => Record<string, AddSource>;
+  coach?: (resume: Resume, set: (r: Resume) => void, pages: number) => ReactNode;
+} = {}) {
+  const [pages, setPages] = useState(1);
   const load = useCallback(async () => {
     const [resume, d] = await Promise.all([api<Resume>("/app/resume"), api<{ resume: Resume }>("/app/defaults")]);
     return { resume, defaults: d.resume };
@@ -17,6 +23,7 @@ export function ResumeTab() {
   const [dirty, setDirty] = useState(false);
   if (error) return <p className="adm-error">{error}</p>;
   if (!data) return <p className="adm-muted">Loading…</p>;
+  const setResume = (r: Resume) => { setDirty(true); setData({ ...data, resume: r }); };
 
   const save = async () => {
     setStatus({ kind: "busy" });
@@ -35,9 +42,14 @@ export function ResumeTab() {
       </div>
       <Status s={status} />
       <div className="split">
-        <SchemaForm value={data.resume as unknown as Json} defaults={data.defaults as unknown as Json}
-                    onChange={(v) => { setDirty(true); setData({ ...data, resume: v as unknown as Resume }); }} />
-        <div className="split-preview"><ResumePreview resume={data.resume} /></div>
+        <div className="split-edit">
+          {coach?.(data.resume, setResume, pages)}
+          <AddFromContext.Provider value={addFrom?.(data.resume) ?? {}}>
+            <SchemaForm value={data.resume as unknown as Json} defaults={data.defaults as unknown as Json}
+                        onChange={(v) => setResume(v as unknown as Resume)} />
+          </AddFromContext.Provider>
+        </div>
+        <div className="split-preview"><ResumePreview resume={data.resume} onPages={setPages} /></div>
       </div>
     </div>
   );

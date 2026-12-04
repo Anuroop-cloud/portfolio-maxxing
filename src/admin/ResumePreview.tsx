@@ -3,7 +3,7 @@ import { ResumeDocument } from "../resume/ResumeDocument";
 import type { Resume } from "../resume/types";
 
 /** Scales the 8.5in page to the column width and shows whether it still fits on one page. */
-export function ResumePreview({ resume }: { resume: Resume }) {
+export function ResumePreview({ resume, onPages }: { resume: Resume; onPages?: (n: number) => void }) {
   const wrap = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.6);
@@ -16,7 +16,8 @@ export function ResumePreview({ resume }: { resume: Resume }) {
   useEffect(() => {
     const id = requestAnimationFrame(() => {
       const h = page.current?.firstElementChild?.scrollHeight ?? 0;
-      setPages(Math.max(1, Math.ceil((h - 2) / 1056))); // 11in = 1056 CSS px
+      const n = Math.max(1, Math.ceil((h - 2) / 1056)); // 11in = 1056 CSS px
+      setPages(n); onPages?.(n);
     });
     return () => cancelAnimationFrame(id);
   });

@@ -20,7 +20,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from pydantic import ValidationError
 
-from . import agent, fit, ai, config
+from . import agent, ai, coach, config, fit
 from .accounts import get_user, router as accounts_router
 from .content import (load_resume, load_site, merge_resume, norm, project_key, project_to_resume, resume_into_content, save_resume,
                       save_site, slugify, templates)
@@ -31,7 +31,7 @@ from .importers.resume_pdf import parse_resume_pdf
 from .match import match
 from .resume_tex import render_tex
 from .schemas import (AISettingsIn, ApplyImportIn, DraftBulletsIn, GitHubImportIn, GitHubListIn, Link, MatchIn,
-                      MasterProjectIn, Project, Resume, ResumeVersionIn, RoleResumeIn, ShareLinkIn, Signals, SiteSettings,
+                      AssistIn, MasterProjectIn, Project, Resume, ResumeCheckIn, ResumeVersionIn, RoleResumeIn, ShareLinkIn, Signals, SiteSettings,
                       TailorIn)
 from .security import (decrypt_secret, encrypt_secret, random_token, rate_limit, require_user, session_owner)
 
@@ -83,6 +83,11 @@ def _public_payload(owner: str, username: str) -> dict:
     content = s.content.model_dump()
     if not s.content.person.showPhone:
         content["person"]["phone"] = ""  # never ship a hidden phone number to the browser
+    # Hidden projects are not sent at all, including where other sections name them as evidence.
+    hidden = {p["title"].lower() for p in content["projects"] if p.get("hidden")}
+    content["projects"] = [p for p in content["projects"] if not p.get("hidden")]
+    for d in content["domains"]:
+        d["evidence"] = [e for e in d["evidence"] if e.lower() not in hidden]
     gh_snap = (get_user(owner).get("github") or {}).get("profile") if s.showGitHub else None
     return {"content": content, "theme": s.theme, "allowThemeSwitch": s.allowThemeSwitch, "username": username,
             "published": s.published, "showGitHub": s.showGitHub, "github": gh_snap}
@@ -357,6 +362,49 @@ def version_sort_skills(vid: str, owner: str = Depends(require_user)):
     resume = Resume(**fit.order_skills(doc["resume"], fit.target_weights(doc.get("role", ""), doc.get("jobDescription", "")))).model_dump()
     get_db().resume_versions.update_one({"_id": doc["_id"], "owner_id": owner}, {"$set": {"resume": resume, "updated_at": utcnow()}})
     return {"resume": resume}
+
+
+@app.post("/api/app/resume/check")
+def resume_check(body: ResumeCheckIn, owner: str = Depends(require_user)):
+    """Free checks for any resume the user is editing (master or a role resume): rule-based lint, plus
+    role fit when a role or job description is given. Nothing is stored; no AI."""
+    resume = body.resume.model_dump()
+    out: dict = {"lint": coach.lint(resume, body.pages), "fit": None}
+    if (body.role and body.role in fit.ROLES) or body.jobDescription.strip():
+        out["fit"] = fit.fit(resume, load_resume(owner).model_dump(), load_site(owner).content.model_dump(),
+                             _readmes(owner), body.role if body.role in fit.ROLES else "", body.jobDescription)
+    return out
+
+
+@app.post("/api/app/ai/review")
+def ai_review(body: ResumeCheckIn, owner: str = Depends(require_user)):
+    """One LLM call: rewrites for the weakest bullets. Every rewrite passes coach.guard (no new numbers,
+    no skills the entry's own evidence doesn't show) or it's dropped. Cached per exact input."""
+    provider, key, model = _key_or_400(owner)
+    resume = body.resume.model_dump()
+    ck = coach.cache_key("review", resume, body.role, body.jobDescription, provider, model)
+    hit = get_db().ai_cache.find_one({"owner_id": owner, "key": ck})
+    if hit:
+        return {**hit["result"], "cached": True}
+    rate_limit("ai", owner, 60, 3600, "AI limit: 60 requests an hour.")
+    content = load_site(owner).content.model_dump()
+    weights = fit.target_weights(body.role if body.role in fit.ROLES else "", body.jobDescription)
+    target = {"role": fit.ROLES.get(body.role, {}).get("label", "software engineering"),
+              "scans_for": [k for k, _ in sorted(weights.items(), key=lambda kv: -kv[1])[:15]]}
+    result = coach.review(provider, key, model, resume, target, coach.evidence_by_item(resume, content, _readmes(owner)),
+                          coach.lint(resume, body.pages))
+    if not result.get("error"):
+        get_db().ai_cache.insert_one({"owner_id": owner, "key": ck, "result": result, "at": utcnow()})
+    return {**result, "cached": False}
+
+
+@app.post("/api/app/ai/assist")
+def ai_assist(body: AssistIn, owner: str = Depends(require_user)):
+    """The "/" command: rewrite one field. Returns warnings (not a refusal) if the rewrite states
+    something the text didn't, because the user asked for this specific change and decides."""
+    provider, key, model = _key_or_400(owner)
+    rate_limit("ai", owner, 60, 3600, "AI limit: 60 requests an hour.")
+    return coach.assist(provider, key, model, body.text, body.instruction.strip(), body.context)
 
 
 @app.post("/api/app/resume/master/projects")

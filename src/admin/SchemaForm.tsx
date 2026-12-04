@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 
 /**
@@ -10,6 +10,12 @@ import { api } from "./api";
  */
 export type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
 type Obj = { [k: string]: Json };
+
+/** For lists that must be filled from elsewhere (the master resume takes projects/experience/education
+ *  only from the Profile): list path ("projects") -> the items you may add. Replaces the blank "+ Add". */
+export interface AddOption { key: string; label: string; value: Json; used: boolean }
+export interface AddSource { options: AddOption[]; noun: string; manageHref: string; manageLabel: string }
+export const AddFromContext = createContext<Record<string, AddSource>>({});
 
 const LONG_KEYS = new Set(["summary", "description", "tagline", "jobDescription"]);
 const UPLOAD_KEYS = new Set(["photo", "poster"]);
@@ -167,6 +173,7 @@ function LinesField({ id, name, value, onChange, hint }: { id: string; name: str
 function ObjectList({ name, value, onChange, path, defaults, template, depth }: {
   name: string; value: Json[]; onChange: (v: Json) => void; path: (string | number)[]; defaults?: Json; template?: Json; depth: number;
 }) {
+  const source = useContext(AddFromContext)[path.join(".")];
   const move = (i: number, d: number) => {
     const j = i + d;
     if (j < 0 || j >= value.length) return;
@@ -198,7 +205,18 @@ function ObjectList({ name, value, onChange, path, defaults, template, depth }: 
           </div>
         </details>
       ))}
-      <button type="button" className="sf-add" onClick={add} disabled={template === undefined && !value.length}>+ Add {humanize(name).replace(/s$/, "").toLowerCase()}</button>
+      {source ? (
+        <div className="sf-add-from">
+          <select className="sf-add" value="" aria-label={`Add ${source.noun} from your profile`}
+                  onChange={(e) => { const o = source.options.find((x) => x.key === e.target.value); if (o) onChange([...value, o.value]); }}>
+            <option value="">+ Add {source.noun} from your profile…</option>
+            {source.options.map((o) => <option key={o.key} value={o.key} disabled={o.used}>{o.label}{o.used ? " (already here)" : ""}</option>)}
+          </select>
+          <a href={source.manageHref}>{source.options.length ? "Not listed? " : ""}{source.manageLabel} →</a>
+        </div>
+      ) : (
+        <button type="button" className="sf-add" onClick={add} disabled={template === undefined && !value.length}>+ Add {humanize(name).replace(/s$/, "").toLowerCase()}</button>
+      )}
     </fieldset>
   );
 }

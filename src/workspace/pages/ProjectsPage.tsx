@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../../admin/api";
 import type { Project } from "../../content/types";
 import type { Resume } from "../../resume/types";
@@ -6,13 +6,13 @@ import { useNav } from "../Workspace";
 import { removeAt, setAt, useStore } from "../store";
 import { BulletList, Btn, Callout, Empty, InlineText, PageHeader, Prop, RichPreview, TagInput, Toggle, relTime } from "../ui";
 
-const UNCAT = "";
+const MASTER = "Master";   // not a real group: the board column that shows every project
 
 function newProject(taken: Set<string>, category: string): Project {
   let slug = "untitled", i = 2;
   while (taken.has(slug)) slug = `untitled-${i++}`;
   return { slug, title: "", tagline: "", stack: [], highlights: [], role: "", repo: "", live: "",
-    media: { kind: "video", src: "", poster: "", alt: "" }, featured: true, category, evidence: [], source: "manual",
+    media: { kind: "video", src: "", poster: "", alt: "" }, featured: true, category, groups: category ? [category] : [], hidden: false, evidence: [], source: "manual",
     signals: { commits: 0, stars: 0, pushedAt: "", languages: [], syncedAt: "" } };
 }
 
@@ -23,32 +23,89 @@ export function ProjectsPage({ slug }: { slug: string }) {
   return <ProjectsBoard />;
 }
 
+const groupsOf = (p: Project) => (p.groups?.length ? p.groups : p.category ? [p.category] : []);
+const withGroups = (p: Project, groups: string[]): Project => ({ ...p, groups, category: groups[0] ?? "" });
+
 function ProjectsBoard() {
   const { site, updateContent } = useStore();
   const { go } = useNav();
   const [view, setView] = useState<"board" | "table">("board");
   const [newCat, setNewCat] = useState("");
-  const [dragging, setDragging] = useState<string | null>(null);
+  const [dragging, setDragging] = useState<{ slug: string; from: string } | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ slug: string; col: string } | null>(null);
   const c = site!.content;
-  const cats = [...c.categories, UNCAT];
 
-  const add = (category = "") => {
-    const p = newProject(new Set(c.projects.map((x) => x.slug)), category);
-    updateContent((x) => ({ ...x, projects: [...x.projects, p] }));
+  useEffect(() => {   // close the ⋯ menu on outside click / Escape
+    if (!menu) return;
+    const close = (e: Event) => { if (!(e.target as HTMLElement).closest?.(".card-menu, .card-dots")) setMenu(null); };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
+    document.addEventListener("mousedown", close); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
+  }, [menu]);
+
+  const setProject = (slug: string, fn: (p: Project) => Project) =>
+    updateContent((x) => ({ ...x, projects: x.projects.map((p) => (p.slug === slug ? fn(p) : p)) }));
+  const add = (group = "") => {
+    const p = newProject(new Set(c.projects.map((x) => x.slug)), group);
+    updateContent((x) => ({ ...x, projects: [...x.projects, withGroups(p, group ? [group] : [])] }));
     go(`projects/${p.slug}`);
   };
-  const moveTo = (slug: string, category: string) =>
-    updateContent((x) => ({ ...x, projects: x.projects.map((p) => (p.slug === slug ? { ...p, category } : p)) }));
+  /** Into a group from Master = also show it there. From another group = move it. Onto Master = no-op. */
+  const drop = (slug: string, from: string, to: string) => {
+    if (to === MASTER || from === to) return;
+    setProject(slug, (p) => {
+      const g = groupsOf(p).filter((k) => !(from !== MASTER && k === from));
+      return withGroups(p, g.includes(to) ? g : [...g, to]);
+    });
+  };
+  const toggleGroup = (slug: string, group: string) =>
+    setProject(slug, (p) => withGroups(p, groupsOf(p).includes(group) ? groupsOf(p).filter((k) => k !== group) : [...groupsOf(p), group]));
   const addCat = () => {
     const name = newCat.trim();
-    if (name && !c.categories.includes(name)) updateContent((x) => ({ ...x, categories: [...x.categories, name] }));
+    if (name && name !== MASTER && !c.categories.includes(name)) updateContent((x) => ({ ...x, categories: [...x.categories, name] }));
     setNewCat("");
   };
+  const hiddenCount = c.projects.filter((p) => p.hidden).length;
+
+  const card = (p: Project, col: string) => (
+    <article key={p.slug} className={`card${dragging?.slug === p.slug ? " dragging" : ""}${p.hidden ? " is-hidden" : ""}`} draggable
+      onDragStart={() => setDragging({ slug: p.slug, from: col })} onDragEnd={() => setDragging(null)}
+      onClick={() => go(`projects/${p.slug}`)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && go(`projects/${p.slug}`)}>
+      <h3>{p.title || <em className="muted">Untitled</em>} {p.featured && !p.hidden && <span title="Featured" aria-label="Featured">★</span>}</h3>
+      {p.tagline && <p>{p.tagline}</p>}
+      <div className="card-meta">
+        {p.hidden && <span className="chip hid" title="Not on your public page. Still usable on resumes.">🙈 Hidden</span>}
+        {col === MASTER && groupsOf(p).map((g) => <span className="chip grp" key={g}>{g}</span>)}
+        {p.stack.slice(0, 3).map((s) => <span className="chip" key={s}>{s}</span>)}
+        {p.signals.commits > 0 && <span className="chip proof" title="Commits authored by you">⎇ {p.signals.commits}</span>}
+      </div>
+      <button className="card-dots" aria-label={`Options for ${p.title || "project"}`} aria-haspopup="menu" aria-expanded={menu?.slug === p.slug && menu.col === col}
+        onClick={(e) => { e.stopPropagation(); setMenu(menu?.slug === p.slug && menu.col === col ? null : { slug: p.slug, col }); }}>⋯</button>
+      {menu?.slug === p.slug && menu.col === col && (
+        <div className="card-menu" role="menu" onClick={(e) => e.stopPropagation()}>
+          <div className="cm-label">Show in groups</div>
+          {c.categories.length === 0 && <div className="cm-empty muted">No groups yet. Add one on the right.</div>}
+          {c.categories.map((g) => (
+            <button key={g} role="menuitemcheckbox" aria-checked={groupsOf(p).includes(g)} onClick={() => toggleGroup(p.slug, g)}>
+              <span className="cm-check">{groupsOf(p).includes(g) ? "✓" : ""}</span>{g}
+            </button>
+          ))}
+          <hr />
+          {col !== MASTER && <button role="menuitem" onClick={() => { toggleGroup(p.slug, col); setMenu(null); }}>Remove from “{col}”</button>}
+          <button role="menuitem" onClick={() => { setProject(p.slug, (x) => ({ ...x, hidden: !x.hidden })); setMenu(null); }}>
+            {p.hidden ? "👁 Show on my public page" : "🙈 Hide from my public page"}</button>
+          <button role="menuitem" onClick={() => { setProject(p.slug, (x) => ({ ...x, featured: !x.featured })); setMenu(null); }}>
+            {p.featured ? "☆ Move to “More work”" : "★ Feature it"}</button>
+          <button role="menuitem" onClick={() => go(`projects/${p.slug}`)}>Open</button>
+        </div>
+      )}
+    </article>
+  );
 
   return (
     <div className="page wide">
-      <PageHeader icon="🧩" title="Projects" subtitle="Drag cards between groups. Featured projects show on your page; the rest appear under “More work”."
+      <PageHeader icon="🧩" title="Projects" subtitle={<>Master holds everything. Drag a card into a group, or use ⋯ to put one project in several groups. It's still one project, so edits show everywhere.{hiddenCount > 0 && <> {hiddenCount} hidden from your public page.</>}</>}
         actions={<>
           <div className="seg" role="tablist" aria-label="View">
             <button role="tab" aria-selected={view === "board"} className={view === "board" ? "on" : ""} onClick={() => setView("board")}>Board</button>
@@ -63,41 +120,27 @@ function ProjectsBoard() {
         </Empty>
       ) : view === "board" ? (
         <div className="board">
-          {cats.map((cat) => {
-            const items = c.projects.filter((p) => (p.category || UNCAT) === cat || (cat === UNCAT && p.category && !c.categories.includes(p.category)));
+          {[MASTER, ...c.categories].map((col) => {
+            const items = col === MASTER ? c.projects : c.projects.filter((p) => groupsOf(p).includes(col));
             return (
-              <section key={cat || "uncat"} className={`col${over === cat ? " over" : ""}`}
-                onDragOver={(e) => { e.preventDefault(); setOver(cat); }} onDragLeave={() => setOver(null)}
-                onDrop={(e) => { e.preventDefault(); if (dragging) moveTo(dragging, cat); setDragging(null); setOver(null); }}>
+              <section key={col} className={`col${col === MASTER ? " master" : ""}${over === col ? " over" : ""}`}
+                onDragOver={(e) => { if (col !== MASTER) { e.preventDefault(); setOver(col); } }} onDragLeave={() => setOver(null)}
+                onDrop={(e) => { e.preventDefault(); if (dragging) drop(dragging.slug, dragging.from, col); setDragging(null); setOver(null); }}>
                 <header className="col-head">
-                  {cat ? <InlineText value={cat} label="Group name" onChange={(v) => updateContent((x) => ({
-                    ...x, categories: x.categories.map((k) => (k === cat ? v : k)),
-                    projects: x.projects.map((p) => (p.category === cat ? { ...p, category: v } : p)) }))} />
-                    : <span className="muted">No group</span>}
+                  {col === MASTER ? <span title="Every project you have. Groups are views of these.">📚 Master</span>
+                    : <InlineText value={col} label="Group name" onChange={(v) => {
+                        if (!v.trim() || v === MASTER) return;
+                        updateContent((x) => ({ ...x, categories: x.categories.map((k) => (k === col ? v : k)),
+                          projects: x.projects.map((p) => (groupsOf(p).includes(col) ? withGroups(p, groupsOf(p).map((k) => (k === col ? v : k))) : p)) }));
+                      }} />}
                   <span className="count">{items.length}</span>
-                  {cat && <button className="x" aria-label={`Delete group ${cat}`} title="Delete group (projects move to No group)"
-                    onClick={() => updateContent((x) => ({ ...x, categories: x.categories.filter((k) => k !== cat),
-                      projects: x.projects.map((p) => (p.category === cat ? { ...p, category: "" } : p)) }))}>×</button>}
+                  {col !== MASTER && <button className="x" aria-label={`Delete group ${col}`} title="Delete group (projects stay in Master)"
+                    onClick={() => updateContent((x) => ({ ...x, categories: x.categories.filter((k) => k !== col),
+                      projects: x.projects.map((p) => (groupsOf(p).includes(col) ? withGroups(p, groupsOf(p).filter((k) => k !== col)) : p)) }))}>×</button>}
                 </header>
-                {items.map((p) => (
-                  <article key={p.slug} className={`card${dragging === p.slug ? " dragging" : ""}`} draggable
-                    onDragStart={() => setDragging(p.slug)} onDragEnd={() => setDragging(null)}
-                    onClick={() => go(`projects/${p.slug}`)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && go(`projects/${p.slug}`)}>
-                    <h3>{p.title || <em className="muted">Untitled</em>} {p.featured && <span title="Featured" aria-label="Featured">★</span>}</h3>
-                    {p.tagline && <p>{p.tagline}</p>}
-                    <div className="card-meta">
-                      {p.stack.slice(0, 3).map((s) => <span className="chip" key={s}>{s}</span>)}
-                      {p.signals.commits > 0 && <span className="chip proof" title="Commits authored by you">⎇ {p.signals.commits}</span>}
-                      {p.signals.stars > 0 && <span className="chip">★ {p.signals.stars}</span>}
-                    </div>
-                    {/* keyboard alternative to drag-and-drop */}
-                    <select className="card-move" aria-label={`Move ${p.title || "project"} to group`} value={p.category} onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => moveTo(p.slug, e.target.value)}>
-                      <option value="">No group</option>{c.categories.map((k) => <option key={k} value={k}>{k}</option>)}
-                    </select>
-                  </article>
-                ))}
-                <button className="col-add" onClick={() => add(cat)}>+ New</button>
+                {items.map((p) => card(p, col))}
+                {col !== MASTER && items.length === 0 && <p className="col-empty muted">Drag projects here from Master</p>}
+                <button className="col-add" onClick={() => add(col === MASTER ? "" : col)}>+ New</button>
               </section>
             );
           })}
@@ -110,16 +153,16 @@ function ProjectsBoard() {
       ) : (
         <div className="table-wrap">
           <table className="tbl">
-            <thead><tr><th>Project</th><th>Group</th><th>Stack</th><th>Proof</th><th>Featured</th></tr></thead>
+            <thead><tr><th>Project</th><th>Groups</th><th>Stack</th><th>Proof</th><th>Featured</th><th>On public page</th></tr></thead>
             <tbody>
               {c.projects.map((p, i) => (
                 <tr key={p.slug}>
                   <td><a href={`/app/projects/${p.slug}`} onClick={(e) => { e.preventDefault(); go(`projects/${p.slug}`); }}>{p.title || "Untitled"}</a><div className="muted small">{p.tagline}</div></td>
-                  <td><select value={p.category} aria-label="Group" onChange={(e) => updateContent((x) => ({ ...x, projects: setAt(x.projects, i, { ...p, category: e.target.value }) }))}>
-                    <option value="">—</option>{c.categories.map((k) => <option key={k}>{k}</option>)}</select></td>
+                  <td className="small">{groupsOf(p).join(", ") || "—"}</td>
                   <td className="small">{p.stack.slice(0, 4).join(", ")}</td>
                   <td className="small">{p.signals.commits ? `${p.signals.commits} commits` : p.evidence.length ? `${p.evidence.length} links` : "—"}</td>
                   <td><Toggle checked={p.featured} label="Featured" onChange={(v) => updateContent((x) => ({ ...x, projects: setAt(x.projects, i, { ...p, featured: v }) }))} /></td>
+                  <td><Toggle checked={!p.hidden} label="Show on public page" onChange={(v) => updateContent((x) => ({ ...x, projects: setAt(x.projects, i, { ...p, hidden: !v }) }))} /></td>
                 </tr>
               ))}
             </tbody>
@@ -171,12 +214,16 @@ function ProjectDetail({ slug }: { slug: string }) {
       <InlineText as="title" value={p.title} onChange={(v) => set({ title: v })} placeholder="Untitled project" label="Project title" />
       <InlineText className="il-lead" value={p.tagline} onChange={(v) => set({ tagline: v })} placeholder="One line: what it is" label="Tagline" />
       <div className="props">
-        <Prop label="Group" icon="🗂️">
-          <select className="il" value={p.category} aria-label="Group" onChange={(e) => set({ category: e.target.value })}>
-            <option value="">No group</option>{c.categories.map((k) => <option key={k}>{k}</option>)}
-          </select>
+        <Prop label="Groups" icon="🗂️">
+          <TagInput value={groupsOf(p)} label="Groups" placeholder="Add to a group…" suggestions={c.categories}
+            onChange={(v) => {
+              const fresh = v.filter((g) => g !== MASTER && !c.categories.includes(g));
+              updateContent((x) => ({ ...x, categories: [...x.categories, ...fresh].slice(0, 20),
+                projects: x.projects.map((q) => (q.slug === p.slug ? withGroups(q, v.filter((g) => g !== MASTER).slice(0, 10)) : q)) }));
+            }} />
         </Prop>
         <Prop label="Featured" icon="★"><Toggle checked={p.featured} onChange={(v) => set({ featured: v })} label="Featured on your page" /></Prop>
+        <Prop label="Public page" icon="👁"><Toggle checked={!p.hidden} onChange={(v) => set({ hidden: !v })} label={p.hidden ? "Hidden (still usable on resumes)" : "Shown on your public page"} /></Prop>
         <Prop label="Stack" icon="🛠"><TagInput value={p.stack} onChange={(v) => set({ stack: v })} placeholder="Python, FastAPI…" label="Stack" /></Prop>
         <Prop label="Your role" icon="👤"><InlineText value={p.role} onChange={(v) => set({ role: v })} placeholder="Solo · or what YOU did on the team" label="Role" /></Prop>
         <Prop label="Repository" icon="⌥"><InlineText value={p.repo} onChange={(v) => set({ repo: v })} placeholder="https://github.com/…" label="Repository URL" /></Prop>

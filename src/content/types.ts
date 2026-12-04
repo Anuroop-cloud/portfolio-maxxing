@@ -5,7 +5,7 @@ export interface Signals { commits: number; stars: number; pushedAt: string; lan
 export interface Project {
   slug: string; title: string; tagline: string; stack: string[]; highlights: string[];
   role: string; repo: string; live: string; media: Media; featured: boolean;
-  category: string; evidence: Link[]; source: "manual" | "github" | "import"; signals: Signals;
+  category: string; groups: string[]; hidden: boolean; evidence: Link[]; source: "manual" | "github" | "import"; signals: Signals;
 }
 export interface ArchiveItem { name: string; description: string; stack: string[]; repo: string }
 export interface Domain { title: string; summary: string; tags: string[]; evidence: string[] }

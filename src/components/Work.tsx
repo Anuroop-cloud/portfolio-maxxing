@@ -19,13 +19,15 @@ function Proof({ p }: { p: Project }) {
 
 export function Work({ projects, archive, categories = [], num }: { projects: Project[]; archive: ArchiveItem[]; categories?: string[]; num: string }) {
   const [cat, setCat] = useState("");
-  const usedCats = categories.filter((c) => projects.some((p) => p.featured && p.category === c));
-  const shown = projects.filter((p) => p.featured && (!cat || p.category === cat));
+  const visible = projects.filter((p) => !p.hidden);   // the server already drops hidden ones; this covers the preview
+  const groupsOf = (p: Project) => (p.groups?.length ? p.groups : p.category ? [p.category] : []);
+  const usedCats = categories.filter((c) => visible.some((p) => p.featured && groupsOf(p).includes(c)));
+  const shown = visible.filter((p) => p.featured && (!cat || groupsOf(p).includes(cat)));
   const more = [
-    ...projects.filter((p) => !p.featured).map((p) => ({ name: p.title, description: p.tagline, stack: p.stack, repo: p.repo || p.live })),
+    ...visible.filter((p) => !p.featured).map((p) => ({ name: p.title, description: p.tagline, stack: p.stack, repo: p.repo || p.live })),
     ...archive,
   ];
-  if (!projects.length && !archive.length) return null;
+  if (!visible.length && !archive.length) return null;
   return (
     <section className="section" id="work">
       <SectionHeader num={`${num} // SELECTED WORK`} title="Things I've built" tagline="Each project links to the evidence behind it." />
@@ -41,7 +43,7 @@ export function Work({ projects, archive, categories = [], num }: { projects: Pr
             <div className="project-meta">
               <span className="project-index">{String(i + 1).padStart(2, "0")}</span>
               <div className="project-heading">
-                {p.category && <span className="project-cat">{p.category}</span>}
+                {groupsOf(p).length > 0 && <span className="project-cat">{(cat && groupsOf(p).includes(cat) ? cat : groupsOf(p)[0])}</span>}
                 <h3 className="project-title">{p.title}</h3>
                 <p className="project-tagline">{p.tagline}</p>
               </div>

@@ -46,10 +46,23 @@ class Project(Strict):
     live: str = S(500)
     media: Media = Field(default_factory=Media)
     featured: bool = True
-    category: str = S(60)
+    category: str = S(60)                 # legacy single group; kept in sync with groups[0]
+    groups: list[Annotated[str, Field(max_length=60)]] = Field(default_factory=list, max_length=10)
+    hidden: bool = False                  # kept off the public page; still usable on resumes
     evidence: list[Link] = L(10)          # commits, PRs, demo — what a recruiter clicks to verify
     source: Literal["manual", "github", "import"] = "manual"
     signals: Signals = Field(default_factory=Signals)
+
+    @model_validator(mode="after")
+    def _sync_groups(self):
+        """A project can sit in several groups (the board's Master column shows all of them).
+        Older data only has `category`; it becomes the first group."""
+        groups = [g.strip() for g in self.groups if g.strip()]
+        if not groups and self.category.strip():
+            groups = [self.category.strip()]
+        self.groups = list(dict.fromkeys(groups))
+        self.category = self.groups[0] if self.groups else ""
+        return self
 
 
 class ArchiveItem(Strict):
@@ -214,6 +227,19 @@ class RoleResumeIn(Strict):
     title: str = Field(min_length=1, max_length=160)
     role: str = Field(max_length=40)
     jobDescription: str = S(20000)
+
+
+class ResumeCheckIn(Strict):
+    resume: Resume
+    role: str = Field(default="", max_length=40)
+    jobDescription: str = S(20000)
+    pages: int = Field(default=0, ge=0, le=20)
+
+
+class AssistIn(Strict):
+    text: str = Field(min_length=1, max_length=4000)
+    instruction: str = Field(min_length=1, max_length=500)
+    context: str = S(4000)
 
 
 class MasterProjectIn(Strict):

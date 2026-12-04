@@ -55,6 +55,8 @@ def get_db():
         db.link_views.create_index("at", expireAfterSeconds=config.LINK_VIEW_RETENTION_DAYS * 24 * 3600)
         db.link_views.create_index([("token", 1), ("at", -1)])
         db.oauth_states.create_index("expires_at", expireAfterSeconds=0)
+        db.ai_cache.create_index("at", expireAfterSeconds=7 * 24 * 3600)   # same resume + same ask = no second bill
+        db.ai_cache.create_index([("owner_id", 1), ("key", 1)])
         db.github_repos.create_index([("owner_id", 1), ("full_name", 1)], unique=True)
         _indexes_ready = True
     return db
@@ -62,7 +64,7 @@ def get_db():
 
 # Every collection that holds per-user data. Account deletion wipes all of them.
 USER_COLLECTIONS = ("sites", "resumes", "resume_versions", "media", "ai_settings", "notifications",
-                    "share_links", "github_repos", "sessions", "imports")
+                    "share_links", "github_repos", "sessions", "imports", "ai_cache")
 
 
 def reset_for_tests():

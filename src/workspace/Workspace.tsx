@@ -15,7 +15,8 @@ import { LinksPage } from "./pages/LinksPage";
 import { AppearancePage } from "./pages/AppearancePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { UsernameGate } from "./pages/UsernameGate";
-import { ResumeTab } from "../admin/ResumeTab";
+import { MasterResumePage } from "./pages/MasterResumePage";
+import { SlashAI } from "./SlashAI";
 import { TailorTab } from "../admin/TailorTab";
 import { NewResumePage, RoleResumePage, type RoleOption } from "./pages/RoleResumePage";
 import { ContentTab } from "../admin/ContentTab";
@@ -162,6 +163,7 @@ function Shell({ me, setMe }: { me: Me; setMe: (m: Me) => void }) {
           <main className="ws-page" id="main">
             <Page page={page} sub={sub} />
           </main>
+          <SlashAI />
         </div>
       </div>
     </NavCtx.Provider>
@@ -213,7 +215,7 @@ function Page({ page, sub }: { page: string; sub: string }) {
     case "projects": return <ProjectsPage slug={sub} />;
     case "experience": return <ExperiencePage />;
     case "imports": return <ImportsPage />;
-    case "resume": return <div className="legacy"><ResumeTab /></div>;
+    case "resume": return <MasterResumePage roles={roles} />;
     case "match": return <MatchPage />;
     case "tailor": {
       const jd = sessionStorage.getItem("pf-jd") ?? "";

@@ -5,15 +5,10 @@ import { ResumeActions } from "../../admin/ResumeActions";
 import type { Resume, ResumeProject } from "../../resume/types";
 import { useNav } from "../Workspace";
 import { Btn, Callout } from "../ui";
+import { Coach, type Fit, type FitProject, type RoleOption, type Suggestion } from "../Coach";
 
-export interface RoleOption { id: string; label: string }
+export type { RoleOption };
 interface Version { id: string; title: string; company: string; role: string; jobDescription: string; resume: Resume }
-interface FitProject { key: string; name: string; slug: string; onMaster: boolean; included: boolean; relevance: number; matched: string[]; commits: number }
-interface Suggestion { kind: "add" | "swap" | "remove"; add?: string; remove?: string; text: string; why: string }
-interface Fit {
-  role: string; label?: string; score: number; potential: number; covered: string[]; provable: string[];
-  gaps: { skill: string; weight: number; provable: boolean }[]; projects: FitProject[]; suggestions: Suggestion[];
-}
 
 const key = (name: string) => name.split(" — ")[0].toLowerCase().split(/\s+/).filter(Boolean).join(" ");
 
@@ -27,29 +22,28 @@ export function RoleResumePage({ vid, roles }: { vid: string; roles: RoleOption[
   const [err, setErr] = useState<{ text: string; details: string[] } | null>(null);
   const [saving, setSaving] = useState<"" | "saving" | "saved">("");
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  const [pages, setPages] = useState(1);
   const timer = useRef<number | undefined>(undefined);
   const latest = useRef<Version | null>(null);
 
-  const loadFit = useCallback(() => api<Fit>(`/app/resume/versions/${vid}/fit`).then(setFit).catch(() => {}), [vid]);
   useEffect(() => {
     setV(null); setFit(null); setErr(null);
     Promise.all([api<Version>(`/app/resume/versions/${vid}`), api<Resume>("/app/resume")])
       .then(([ver, m]) => { setV(ver); latest.current = ver; setMaster(m); })
       .catch((e) => setErr({ text: (e as Error).message, details: [] }));
-    void loadFit();
-  }, [vid, loadFit]);
+  }, [vid]);
 
   const persist = useCallback(async (next: Version) => {
     setSaving("saving");
     try {
       await api(`/app/resume/versions/${vid}`, { method: "PUT", json: {
         title: next.title, company: next.company, jobDescription: next.jobDescription, role: next.role, resume: next.resume } });
-      setSaving("saved"); setErr(null); void loadFit(); refreshResumes();
+      setSaving("saved"); setErr(null); refreshResumes();
     } catch (e) {
       const ex = e as Error & { details?: string[] };
       setSaving(""); setErr({ text: ex.message, details: ex.details ?? [] });
     }
-  }, [vid, loadFit, refreshResumes]);
+  }, [vid, refreshResumes]);
 
   /** Apply a change now, save it shortly after (typing in the title shouldn't send 20 requests). */
   const change = (fn: (x: Version) => Version, delay = 500) => {
@@ -97,7 +91,7 @@ export function RoleResumePage({ vid, roles }: { vid: string; roles: RoleOption[
     experience: master.experience.filter((e) => e.company.toLowerCase() === company.toLowerCase() ? on : companies.has(e.company.toLowerCase())) } }), 0);
   const sortSkills = async () => {
     try { const res = await api<{ resume: Resume }>(`/app/resume/versions/${vid}/sort-skills`, { method: "POST" });
-      latest.current = { ...latest.current!, resume: res.resume }; setV(latest.current); void loadFit(); }
+      latest.current = { ...latest.current!, resume: res.resume }; setV(latest.current); }
     catch (e) { setErr({ text: (e as Error).message, details: [] }); }
   };
   const remove = async () => {
@@ -120,39 +114,12 @@ export function RoleResumePage({ vid, roles }: { vid: string; roles: RoleOption[
         </div>
         <p className="muted small">Built from your <a href="/app/resume" onClick={(e) => { e.preventDefault(); go("resume"); }}>master resume</a>. Pick, order and drop; nothing here can say more than the master does.</p>
 
-        <div className="rr-roles" role="radiogroup" aria-label="Aimed at">
-          {roles.map((o) => (
-            <button key={o.id} role="radio" aria-checked={v.role === o.id} className={`chip-btn${v.role === o.id ? " on" : ""}`}
-                    onClick={() => change((x) => ({ ...x, role: o.id }), 0)}>{o.label}</button>
-          ))}
-        </div>
-        <details className="rr-jd" open={!!v.jobDescription}>
-          <summary>Sharpen with a job description <span className="muted">(optional)</span></summary>
-          <textarea className="il boxed" rows={5} value={v.jobDescription} maxLength={20000}
-                    placeholder="Paste a job post. Its skills sharpen the role profile: what it asks for repeatedly or under 'requirements' counts more."
-                    onChange={(e) => change((x) => ({ ...x, jobDescription: e.target.value }), 900)} />
-        </details>
-
         {err && <Callout tone="error" icon="⚠️">{err.text}{err.details.length > 0 && <ul>{err.details.map((d) => <li key={d}>{d}</li>)}</ul>}</Callout>}
 
-        {fit && fit.role !== "" && (
-          <section className="block rr-fit" aria-label="Fit">
-            <div className="rr-score">
-              <div><strong>{fit.score}%</strong><span className="muted"> fit for {fit.label ?? roleLabel}{v.jobDescription.trim() ? " + this job" : ""}</span></div>
-              {fit.potential > fit.score && <span className="pill ok" title="If you surface skills you already have proof for">up to {fit.potential}% with what you already have</span>}
-            </div>
-            <div className="rr-bar" aria-hidden="true"><i style={{ width: `${fit.score}%` }} /><b style={{ width: `${Math.max(0, fit.potential - fit.score)}%` }} /></div>
-            {fit.covered.length > 0 && <p className="small"><span className="muted">Shows: </span>{fit.covered.map((s) => <span className="tag ok" key={s}>{s}</span>)}</p>}
-            {fit.gaps.length > 0 && (
-              <p className="small"><span className="muted">Not shown: </span>{fit.gaps.map((g) => (
-                <span className={`tag ${g.provable ? "warn" : ""}`} key={g.skill} title={g.provable ? "You have proof for this somewhere: a project or skill not on this resume" : "Nothing you have shows this. Don't add it; build it or skip it."}>
-                  {g.skill}{g.provable ? " · you have proof" : ""}
-                </span>))}
-              </p>
-            )}
-            <p className="muted tiny">Keyword-level, not semantic: "built a RAG pipeline" counts as RAG; "made search smarter" doesn't. Concrete bullets score better, and read better too.</p>
-          </section>
-        )}
+        <Coach resume={r} pages={pages} roles={roles} role={v.role} jd={v.jobDescription} onFit={setFit}
+          onRole={(id) => change((x) => ({ ...x, role: id }), 0)}
+          onJd={(t) => change((x) => ({ ...x, jobDescription: t }), 900)}
+          onChange={(next) => change((x) => ({ ...x, resume: next }), 0)} />
 
         {suggestions.length > 0 && (
           <section className="block" aria-label="Suggestions">
@@ -226,7 +193,7 @@ export function RoleResumePage({ vid, roles }: { vid: string; roles: RoleOption[
           <Btn kind="quiet" onClick={remove}>Delete this resume</Btn>
         </div>
       </div>
-      <aside className="rr-preview" aria-label="Preview"><ResumePreview resume={r} /></aside>
+      <aside className="rr-preview" aria-label="Preview"><ResumePreview resume={r} onPages={setPages} /></aside>
     </div>
   );
 }
