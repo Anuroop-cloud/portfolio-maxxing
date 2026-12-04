@@ -9,15 +9,15 @@ interface Version { id: string; title: string; company: string; createdAt: strin
 interface FullVersion extends Version { jobDescription: string; resume: Resume }
 
 export function VersionsTab() {
-  const load = useCallback(() => api<Version[]>("/admin/resume/versions"), []);
+  const load = useCallback(() => api<Version[]>("/app/resume/versions"), []);
   const { data, error, reload } = useLoad(load);
   const [open, setOpen] = useState<FullVersion | null>(null);
   const [err, setErr] = useState("");
 
-  const show = async (id: string) => { setErr(""); try { setOpen(await api<FullVersion>(`/admin/resume/versions/${id}`)); } catch (e) { setErr((e as Error).message); } };
+  const show = async (id: string) => { setErr(""); try { setOpen(await api<FullVersion>(`/app/resume/versions/${id}`)); } catch (e) { setErr((e as Error).message); } };
   const remove = async (v: Version) => {
     if (!confirm(`Delete "${v.title}"? This can't be undone.`)) return;
-    try { await api(`/admin/resume/versions/${v.id}`, { method: "DELETE" }); if (open?.id === v.id) setOpen(null); reload(); }
+    try { await api(`/app/resume/versions/${v.id}`, { method: "DELETE" }); if (open?.id === v.id) setOpen(null); reload(); }
     catch (e) { setErr((e as Error).message); }
   };
 
@@ -27,7 +27,7 @@ export function VersionsTab() {
     <div className="adm-page wide">
       <div className="adm-bar"><div><h1>Versions</h1><p className="adm-muted">Every tailored resume you saved, so you know exactly what you sent where.</p></div></div>
       {err && <p className="adm-error">{err}</p>}
-      {!data.length ? <div className="adm-card"><p>No versions yet. Create one in <a href="/admin/tailor">AI tailor</a>.</p></div> : (
+      {!data.length ? <div className="adm-card"><p>No versions yet. Create one in <a href="/app/tailor">AI tailor</a>.</p></div> : (
         <div className="split">
           <ul className="ver-list">
             {data.map((v) => (

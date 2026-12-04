@@ -2,3 +2,4 @@
 uvicorn[standard]>=0.30,<1
 pytest>=8
 mongomock>=4.1
+reportlab>=4  # tests generate a sample resume PDF

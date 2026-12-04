@@ -3,7 +3,7 @@ Mirrors src/content/types.ts and src/resume/types.ts. extra="forbid" rejects typ
 anything an LLM invents outside the schema."""
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 S = lambda n=300: Field(default="", max_length=n)  # noqa: E731
 L = lambda n=50: Field(default_factory=list, max_length=n)  # noqa: E731
@@ -26,6 +26,15 @@ class Media(Strict):
     alt: str = S(200)
 
 
+class Signals(Strict):
+    """Evidence numbers pulled from GitHub. Shown as proof; used by the agent to rank work."""
+    commits: int = Field(default=0, ge=0, le=1_000_000)
+    stars: int = Field(default=0, ge=0, le=10_000_000)
+    pushedAt: str = S(40)
+    languages: list[str] = L(20)
+    syncedAt: str = S(40)
+
+
 class Project(Strict):
     slug: str = Field(pattern=r"^[a-z0-9-]{1,60}$")
     title: str = S(120)
@@ -37,6 +46,10 @@ class Project(Strict):
     live: str = S(500)
     media: Media = Field(default_factory=Media)
     featured: bool = True
+    category: str = S(60)
+    evidence: list[Link] = L(10)          # commits, PRs, demo — what a recruiter clicks to verify
+    source: Literal["manual", "github", "import"] = "manual"
+    signals: Signals = Field(default_factory=Signals)
 
 
 class ArchiveItem(Strict):
@@ -117,15 +130,18 @@ class PortfolioContent(Strict):
     skills: list[SkillGroup] = L(12)
     education: list[Education] = L(6)
     about: About = Field(default_factory=About)
+    categories: list[str] = L(20)
 
 
-THEMES = ("jidou", "spotlight", "midnight", "notes", "neobrutal", "bento", "raw")
+# "jidou" stays valid for old documents but isn't offered to users any more.
+THEMES = ("notes", "neobrutal", "bento", "spotlight", "midnight", "raw", "jidou")
 
 
 class SiteSettings(Strict):
     content: PortfolioContent
-    theme: Literal[THEMES] = "jidou"  # type: ignore[valid-type]
+    theme: Literal[THEMES] = "notes"  # type: ignore[valid-type]
     allowThemeSwitch: bool = False
+    published: bool = False
 
 
 # ── Resume ────────────────────────────────────────────────────────────────────
@@ -213,3 +229,104 @@ class TailorIn(Strict):
     instructions: str = S(4000)
     draft: Resume | None = None       # refine this draft instead of starting from master
     history: list[ChatTurn] = L(20)  # earlier instructions/notes, so "make it shorter" has context
+
+
+# ── Accounts ──────────────────────────────────────────────────────────────────
+USERNAME_RE = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"  # plus length 3–30: no leading/trailing/double hyphen
+EMAIL_RE = r"^[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,24}$"
+
+
+# Passwords follow NIST SP 800-63B: length matters, composition rules don't. 8+ characters,
+# no "must contain a symbol" rules, but the most common passwords are refused outright.
+PASSWORD_MIN = 8
+COMMON_PASSWORDS = frozenset("""
+password password1 password12 password123 passw0rd p@ssw0rd p@ssword 12345678 123456789 1234567890
+12341234 11111111 00000000 88888888 87654321 qwertyui qwertyuiop qwerty123 qwerty12 1q2w3e4r
+1q2w3e4r5t q1w2e3r4 asdfghjk asdfasdf zxcvbnm1 abcd1234 abc12345 abcdefgh iloveyou iloveyou1
+sunshine princess football baseball superman starwars trustno1 whatever welcome1 welcome123
+letmein1 letmein123 monkey123 dragon123 master123 admin123 administrator changeme changeme1
+computer internet security michael1 jennifer charlie1 shadow123 freedom1 passport aa123456
+a1b2c3d4 qazwsxedc 1qaz2wsx zaq12wsx google123 india123 indian123 krishna1 proofolio
+""".split())
+
+
+def _check_password(v: str) -> str:
+    if len(v) < PASSWORD_MIN:
+        raise ValueError(f"Use at least {PASSWORD_MIN} characters.")
+    if v.lower() in COMMON_PASSWORDS or len(set(v)) <= 2:
+        raise ValueError("That password is too common. Try a short phrase, like three random words.")
+    return v
+
+
+class SignupIn(Strict):
+    email: str = Field(pattern=EMAIL_RE, max_length=254)
+    password: str = Field(max_length=200)
+    username: str = Field(pattern=USERNAME_RE, min_length=3, max_length=30)
+    name: str = S(120)
+
+    @field_validator("password")
+    @classmethod
+    def _pw(cls, v: str) -> str:
+        return _check_password(v)
+
+    @model_validator(mode="after")
+    def _not_identity(self):
+        low = self.password.lower()
+        if low in (self.email.lower(), self.email.split("@")[0].lower(), self.username.lower()):
+            raise ValueError("Password can't be your email or username.")
+        return self
+
+
+class LoginIn(Strict):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=200)
+
+
+class UsernameIn(Strict):
+    username: str = Field(pattern=USERNAME_RE, min_length=3, max_length=30)
+
+
+class PasswordChangeIn(Strict):
+    current: str = Field(default="", max_length=200)
+    new: str = Field(max_length=200)
+
+    @field_validator("new")
+    @classmethod
+    def _pw(cls, v: str) -> str:
+        return _check_password(v)
+
+
+class DeleteAccountIn(Strict):
+    confirm: str = Field(max_length=60)   # must equal the username (or email if none)
+
+
+# ── Imports / match / links / agent ───────────────────────────────────────────
+class ApplyImportIn(Strict):
+    resume: Resume
+    mode: Literal["merge", "replace"] = "merge"
+    alsoProfile: bool = True
+
+
+class GitHubListIn(Strict):
+    username: str = Field(default="", pattern=r"^$|^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$", max_length=39)
+
+
+class GitHubImportIn(Strict):
+    username: str = Field(default="", max_length=39)
+    repos: list[str] = Field(min_length=1, max_length=30)   # "owner/name"
+    category: str = S(60)
+
+
+class MatchIn(Strict):
+    jobDescription: str = Field(min_length=20, max_length=20000)
+    versionId: str = S(40)        # match a saved version instead of the master resume
+
+
+class ShareLinkIn(Strict):
+    label: str = Field(min_length=1, max_length=120)
+    versionId: str = S(40)        # empty = live master resume
+    showPhone: bool = False
+
+
+class DraftBulletsIn(Strict):
+    slug: str = Field(pattern=r"^[a-z0-9-]{1,60}$")

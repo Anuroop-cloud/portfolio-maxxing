@@ -8,8 +8,8 @@ import type { SiteSettings, PortfolioContent } from "../content/types";
 export function ContentTab() {
   const load = useCallback(async () => {
     const [site, defaults] = await Promise.all([
-      api<SiteSettings>("/admin/site"),
-      api<{ content: PortfolioContent }>("/admin/defaults"),
+      api<SiteSettings>("/app/site"),
+      api<{ content: PortfolioContent }>("/app/defaults"),
     ]);
     return { site, defaults: defaults.content };
   }, []);
@@ -24,8 +24,8 @@ export function ContentTab() {
     setStatus({ kind: "busy" });
     try {
       // re-read theme so saving content never overwrites a theme change made in another tab
-      const latest = await api<SiteSettings>("/admin/site");
-      await api("/admin/site", { method: "PUT", json: { ...latest, content: data.site.content } });
+      const latest = await api<SiteSettings>("/app/site");
+      await api("/app/site", { method: "PUT", json: { ...latest, content: data.site.content } });
       setDirty(false); setStatus({ kind: "ok", text: "Published. The public site updates within a minute (CDN cache)." });
     } catch (e) { setStatus(fromError(e)); }
   };

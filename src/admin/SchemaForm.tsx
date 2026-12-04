@@ -231,7 +231,7 @@ function UploadButton({ onUploaded }: { onUploaded: (url: string) => void }) {
     if (f.size > 4 * 1024 * 1024) { alert("Max 4 MB. Compress the image first (e.g. squoosh.app)."); return; }
     setBusy(true);
     try {
-      const r = await api<{ url: string }>("/admin/media", { method: "POST", body: f, headers: { "content-type": f.type } });
+      const r = await api<{ url: string }>("/app/media", { method: "POST", body: f, headers: { "content-type": f.type } });
       onUploaded(r.url);
     } catch (e) { alert((e as Error).message); }
     finally { setBusy(false); if (ref.current) ref.current.value = ""; }

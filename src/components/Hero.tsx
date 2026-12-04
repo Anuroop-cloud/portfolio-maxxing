@@ -19,7 +19,7 @@ export function Hero({ content }: { content: PortfolioContent }) {
 
       <div className="hero-fg-layer">
         <div className="hero-fg-left">
-          <div className="hero-fg-badge"><span className="badge-dot" /><span>{hero.badge}</span></div>
+          {hero.badge && <div className="hero-fg-badge"><span className="badge-dot" /><span>{hero.badge}</span></div>}
           <h1 className="hero-fg-headline">
             <span className="hl-line">{first}</span>
             <span className="hl-line">{rest.join(" ")}</span>
@@ -34,27 +34,27 @@ export function Hero({ content }: { content: PortfolioContent }) {
           <figure className={`hero-portrait${person.photo ? "" : " is-empty"}`}>
             {person.photo
               ? <img src={person.photo} alt={`Portrait of ${person.name}`} width={560} height={700} fetchPriority="high" />
-              : <figcaption className="portrait-placeholder"><span>[ PORTRAIT ]</span><span>// PENDING UPLOAD</span></figcaption>}
+              : <figcaption className="portrait-placeholder"><span className="portrait-initials">{person.name.split(" ").map((w) => w[0]).join("").slice(0, 2)}</span></figcaption>}
             <span className="portrait-corner tl" aria-hidden="true" /><span className="portrait-corner tr" aria-hidden="true" />
             <span className="portrait-corner bl" aria-hidden="true" /><span className="portrait-corner br" aria-hidden="true" />
           </figure>
         </div>
 
         <div className="hero-fg-right">
-          <div className="hero-editorial-panel"><p className="editorial-quote">{person.summary}</p></div>
-          <div className="hero-telemetry-status">
-            <div className="status-live-indicator">
+          {person.summary && <div className="hero-editorial-panel"><p className="editorial-quote">{person.summary}</p></div>}
+          {(hero.statusLine || hero.tags.length > 0) && <div className="hero-telemetry-status">
+            {hero.statusLine && <div className="status-live-indicator">
               <span className="status-dot-pulse" /><span className="status-kernel-text">{hero.statusLine}</span>
-            </div>
+            </div>}
             <div className="telemetry-tags">{hero.tags.map((t) => <span className="telemetry-tag" key={t}>{t}</span>)}</div>
-          </div>
+          </div>}
         </div>
         <div className="hero-ground-gradient" aria-hidden="true" />
       </div>
 
-      <div className="hero-strip">
+      {hero.strip.length > 0 && <div className="hero-strip">
         <ul className="hero-strip-items">{hero.strip.map((s) => <li className="strip-item" key={s}>{s}</li>)}</ul>
-      </div>
+      </div>}
     </section>
   );
 }

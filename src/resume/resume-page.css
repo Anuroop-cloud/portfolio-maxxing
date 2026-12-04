@@ -7,3 +7,5 @@ html:has(.rp-wrap), html:has(.rp-wrap) body { background: #e8e6e1; padding: 0; }
 .rp-sheet { overflow-x: auto; }
 .rp-sheet .rd-page { margin: 0 auto; box-shadow: 0 6px 30px rgba(0,0,0,.12); }
 @media print { .rp-wrap { padding: 0; background: #fff; } .rp-sheet { overflow: visible; } }
+.rp-missing { max-width: 480px; margin: 15vh auto; text-align: center; font: 16px/1.5 Inter, system-ui, sans-serif; color: #222; }
+.rp-missing h1 { font-size: 28px; margin: 0 0 8px; }

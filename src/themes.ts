@@ -9,12 +9,14 @@ export interface ThemeDef {
   /** [background, text, accent] for the admin preview swatch. */
   swatch: [string, string, string];
   dark: boolean;
+  /** Kept so old saved sites still render, but not offered in the picker. */
+  hidden?: boolean;
 }
 
 const gf = (families: string) => `https://fonts.googleapis.com/css2?${families}&display=swap`;
 
 export const THEMES: ThemeDef[] = [
-  { id: "jidou", name: "Jidou", reference: "jidou.in (Velvet Fox)", dark: true,
+  { id: "jidou", name: "Jidou", reference: "jidou.in (Velvet Fox)", dark: true, hidden: true,
     description: "Editorial studio: framed page, giant watermark type, mono labels.",
     fonts: "", swatch: ["#080808", "#ffffff", "#6fcf8e"] },
   { id: "spotlight", name: "Spotlight", reference: "brittanychiang.com", dark: true,

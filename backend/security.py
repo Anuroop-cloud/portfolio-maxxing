@@ -1,4 +1,4 @@
-"""Password hashing, sessions, login throttling, CSRF origin check, and secret encryption."""
+"""Password hashing, sessions, rate limiting, CSRF origin check, and secret encryption."""
 import base64
 import hashlib
 import hmac
@@ -13,16 +13,23 @@ from .db import get_db, utcnow
 
 # ── Passwords: stdlib scrypt (memory-hard), format scrypt$n$r$p$salt$hash ──────────
 _N, _R, _P = 2 ** 14, 8, 1
+# Verifying against this when the account doesn't exist keeps response time the same,
+# so login timing doesn't reveal which emails are registered.
+_DUMMY_HASH = ""
 
 
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     dk = hashlib.scrypt(password.encode(), salt=salt, n=_N, r=_R, p=_P, dklen=32)
-    b64 = lambda b: base64.b64encode(b).decode()
+    b64 = lambda b: base64.b64encode(b).decode()  # noqa: E731
     return f"scrypt${_N}${_R}${_P}${b64(salt)}${b64(dk)}"
 
 
-def verify_password(password: str, stored: str) -> bool:
+def verify_password(password: str, stored: str | None) -> bool:
+    global _DUMMY_HASH
+    if not stored:
+        _DUMMY_HASH = _DUMMY_HASH or hash_password(secrets.token_hex(8))
+        stored, password = _DUMMY_HASH, password + "\0"
     try:
         scheme, n, r, p, salt, expected = stored.split("$")
         if scheme != "scrypt":
@@ -45,19 +52,42 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-# ── Login throttling, stored in Mongo so it holds across serverless instances ──────
-def check_login_allowed(ip: str) -> None:
-    since = utcnow() - timedelta(seconds=config.LOGIN_WINDOW_SECONDS)
-    if get_db().login_failures.count_documents({"ip": ip, "at": {"$gte": since}}) >= config.LOGIN_MAX_FAILURES:
-        raise HTTPException(429, "Too many failed attempts. Try again in 15 minutes.")
+# ── Rate limiting, stored in Mongo so it holds across serverless instances ─────────
+def rate_count(bucket: str, key: str, window_s: int) -> int:
+    since = utcnow() - timedelta(seconds=window_s)
+    return get_db().rate_events.count_documents({"bucket": bucket, "key": key, "at": {"$gte": since}})
 
 
-def record_login_failure(ip: str) -> None:
-    get_db().login_failures.insert_one({"ip": ip, "at": utcnow()})
+def rate_hit(bucket: str, key: str) -> None:
+    get_db().rate_events.insert_one({"bucket": bucket, "key": key, "at": utcnow()})
 
 
-def clear_login_failures(ip: str) -> None:
-    get_db().login_failures.delete_many({"ip": ip})
+def rate_clear(bucket: str, key: str) -> None:
+    get_db().rate_events.delete_many({"bucket": bucket, "key": key})
+
+
+def rate_limit(bucket: str, key: str, limit: int, window_s: int, message: str) -> None:
+    """Count this call and refuse once `limit` calls happened inside the window."""
+    if rate_count(bucket, key, window_s) >= limit:
+        raise HTTPException(429, message)
+    rate_hit(bucket, key)
+
+
+def check_login_allowed(ip: str, email: str) -> None:
+    # Two buckets: per IP (one attacker, many accounts) and per account (many IPs, one victim).
+    for bucket, key in (("login_ip", ip), ("login_acct", email)):
+        if rate_count(bucket, key, config.LOGIN_WINDOW_SECONDS) >= config.LOGIN_MAX_FAILURES:
+            raise HTTPException(429, "Too many failed attempts. Try again in 15 minutes.")
+
+
+def record_login_failure(ip: str, email: str) -> None:
+    rate_hit("login_ip", ip)
+    rate_hit("login_acct", email)
+
+
+def clear_login_failures(ip: str, email: str) -> None:
+    rate_clear("login_ip", ip)
+    rate_clear("login_acct", email)
 
 
 # ── Sessions: random token in an HttpOnly cookie; only its SHA-256 is stored ──────
@@ -78,16 +108,33 @@ def delete_session(token: str) -> None:
     get_db().sessions.delete_one({"_id": _token_id(token)})
 
 
-def require_admin(request: Request) -> str:
-    """FastAPI dependency: returns owner_id or raises 401. Also enforces same-origin on writes."""
-    enforce_same_origin(request)
+def delete_all_sessions(owner_id: str) -> None:
+    get_db().sessions.delete_many({"owner_id": owner_id})
+
+
+def session_owner(request: Request) -> str | None:
     token = request.cookies.get(config.SESSION_COOKIE)
     if not token:
-        raise HTTPException(401, "Not signed in.")
+        return None
     doc = get_db().sessions.find_one({"_id": _token_id(token)})
     if not doc or doc["expires_at"] < utcnow():  # TTL deletion is lazy; check expiry ourselves
-        raise HTTPException(401, "Session expired.")
+        return None
     return doc["owner_id"]
+
+
+def require_user(request: Request) -> str:
+    """FastAPI dependency: returns the signed-in user's id (owner_id) or raises 401.
+    Also enforces same-origin on writes."""
+    enforce_same_origin(request)
+    owner = session_owner(request)
+    if not owner:
+        raise HTTPException(401, "Not signed in.")
+    return owner
+
+
+def set_session_cookie(response, token: str, max_age: int) -> None:
+    response.set_cookie(config.SESSION_COOKIE, token, max_age=max_age, httponly=True,
+                        secure=config.IS_PRODUCTION, samesite="strict", path="/api")
 
 
 def enforce_same_origin(request: Request) -> None:
@@ -105,10 +152,10 @@ def enforce_same_origin(request: Request) -> None:
         raise HTTPException(403, "Cross-origin request blocked.")
 
 
-# ── Encryption for stored provider API keys (Fernet = AES-128-CBC + HMAC) ──────────
+# ── Encryption for stored secrets (Fernet = AES-128-CBC + HMAC) ───────────────────
 def _fernet():
     if not config.APP_SECRET:
-        raise HTTPException(503, "APP_SECRET is not set, so API keys cannot be stored securely. Run `python -m backend.setup`.")
+        raise HTTPException(503, "APP_SECRET is not set, so secrets cannot be stored securely. Run `python -m backend.setup`.")
     from cryptography.fernet import Fernet
     return Fernet(config.APP_SECRET.encode())
 
@@ -122,4 +169,8 @@ def decrypt_secret(token: str) -> str:
     try:
         return _fernet().decrypt(token.encode()).decode()
     except InvalidToken:
-        raise HTTPException(500, "Stored API key cannot be decrypted (APP_SECRET changed?). Save the key again.")
+        raise HTTPException(500, "A stored secret cannot be decrypted (APP_SECRET changed?). Save it again.")
+
+
+def random_token(nbytes: int = 9) -> str:
+    return secrets.token_urlsafe(nbytes)

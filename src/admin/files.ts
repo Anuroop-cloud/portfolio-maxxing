@@ -2,7 +2,7 @@ import { api } from "./api";
 import type { Resume } from "../resume/types";
 
 export async function fetchTex(resume: Resume): Promise<string> {
-  return api<string>("/admin/resume/tex", { method: "POST", json: resume });
+  return api<string>("/app/resume/tex", { method: "POST", json: resume });
 }
 
 export function safeFileName(...parts: string[]) {

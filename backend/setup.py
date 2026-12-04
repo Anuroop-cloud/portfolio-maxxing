@@ -1,29 +1,13 @@
-"""One-time setup: prints ADMIN_PASSWORD_HASH and APP_SECRET lines for your .env / Vercel env.
+"""One-time setup: prints the secrets to put in .env (or Vercel → Settings → Environment Variables).
 
     python -m backend.setup
 """
-import getpass
-
 from cryptography.fernet import Fernet
-
-from .security import hash_password
-
-
-def main() -> None:
-    while True:
-        pw = getpass.getpass("Admin password (min 12 chars): ")
-        if len(pw) < 12:
-            print("Too short.")
-            continue
-        if pw != getpass.getpass("Repeat: "):
-            print("Did not match.")
-            continue
-        break
-    print("\nAdd these to .env (local) and to your Vercel project's environment variables:\n")
-    print(f"ADMIN_PASSWORD_HASH='{hash_password(pw)}'")
-    print(f"APP_SECRET='{Fernet.generate_key().decode()}'")
-    print("\nKeep APP_SECRET stable: changing it makes stored AI keys unreadable (you'd re-enter them).")
-
+import secrets
 
 if __name__ == "__main__":
-    main()
+    print("# Paste into .env (never commit it):")
+    print(f"APP_SECRET={Fernet.generate_key().decode()}")
+    print(f"CRON_SECRET={secrets.token_urlsafe(32)}")
+    print("\n# Then create your own account with your current content:")
+    print("#   python -m backend.seed --email you@example.com --username your-name")

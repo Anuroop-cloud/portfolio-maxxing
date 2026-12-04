@@ -2,9 +2,10 @@ import type { PortfolioContent } from "../content/types";
 import { SectionHeader } from "./SectionHeader";
 
 export function About({ content, num }: { content: PortfolioContent; num: string }) {
+  if (!content.about.paragraphs.length && !content.education.length) return null;
   return (
     <section className="section" id="about">
-      <SectionHeader num={`${num} // ABOUT`} title="Who I am" tagline="Student, intern, systems tinkerer." />
+      <SectionHeader num={`${num} // ABOUT`} title="Who I am" tagline={content.person.headline} />
       <div className="about-grid">
         <div className="about-copy" data-reveal>{content.about.paragraphs.map((p) => <p key={p}>{p}</p>)}</div>
         <div className="about-edu" data-reveal>

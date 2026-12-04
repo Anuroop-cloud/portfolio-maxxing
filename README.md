@@ -1,83 +1,113 @@
-# Portfolio + Resume Studio
+# Proofolio — your resume, with receipts
 
-A personal portfolio with a private admin for editing everything on the page, a resume
-editor that exports **PDF, `.tex` and Open-in-Overleaf**, and an **AI tailor** that adapts the
-resume to a job description using your own Claude or OpenAI key. Seven switchable themes.
+A multi-user platform: people import their resume, LinkedIn export and GitHub, edit everything in a
+Notion-style workspace, publish a themed portfolio at `/u/<username>`, match and tailor their
+resume to job descriptions **without inventing facts**, and send tracked resume links.
 
-**Stack:** Vite + React 19 + TypeScript · FastAPI · MongoDB · Vercel (same layout as Velvet Fox).
+**Stack:** Vite + React 19 + TypeScript · FastAPI · MongoDB · Vercel.
 
 ```
-src/                 React app
-  App.tsx            public site (themes, sections)
-  admin/             /admin — lazy-loaded, never downloaded by visitors
-  resume/            HTML resume renderer + public /resume page
-  styles/            tokens.css (default theme) · site.css (layout) · themes.css (6 more themes)
-backend/             FastAPI: auth, content, resume, LaTeX, AI
-  tests/             pytest suite (in-memory Mongo, mocked AI — no network)
-shared/              default content + master resume JSON (used by both sides)
-api/index.py         Vercel serverless entry
+src/
+  landing/           /          marketing page
+  auth/              /login /signup (email+password, Google)
+  workspace/         /app/*     Notion-style workspace (sidebar, inline editing, autosave)
+    pages/           Home, Inbox, About me, Projects (board/table), Experience, Import, Job match,
+                     Tracked links, Publish & theme, Settings
+  admin/             editor pieces reused by the workspace (resume editor, AI tailor, versions, raw "All fields")
+  App.tsx            /u/:username public portfolio and /preview (your draft, as recruiters see it)
+  resume/            HTML resume renderer; /u/:username/resume and /r/:token
+backend/
+  accounts.py        sign-up/login, Google OAuth, username, password, account deletion
+  main.py            public + workspace API (every query scoped by owner_id)
+  importers/         resume_pdf.py (rules, no AI) · linkedin.py (data export ZIP) · github.py
+  match.py           job-description match (skills dictionary + weights, no AI)
+  agent.py           resume-update suggestions (inbox)
+  ai.py              tailoring + README→bullets with the user's own key; honesty guard
+  tests/             47 tests, in-memory Mongo, AI and GitHub mocked
+shared/              sample content (used for blank templates and `backend.seed`)
 ```
 
 ## Run locally
 
 ```sh
-# 1. Python API
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r backend/requirements-dev.txt
 cp .env.example .env
-python -m backend.setup            # prints ADMIN_PASSWORD_HASH + APP_SECRET → paste into .env
-# either set MONGODB_URI, or for a throwaway local DB add:  MONGO_MOCK=1
-python -m backend.main             # http://127.0.0.1:8000
+python -m backend.setup            # prints APP_SECRET + CRON_SECRET → paste into .env
+# set MONGODB_URI, or for a throwaway in-memory DB add MONGO_MOCK=1
+python -m backend.main             # API on :8000
 
-# 2. Frontend (second terminal)
-npm install
-npm run dev                        # http://127.0.0.1:5173  (admin: /admin, resume: /resume)
+npm install && npm run dev         # app on :5173 → sign up at /signup
 ```
 
-Tests: `python -m pytest backend/tests -q` · Type-check + build: `npm run build`
+Move your original single-owner content onto the platform (creates the account and publishes it):
+`python -m backend.seed --email you@example.com --username anuroop-cloud`
+
+Tests: `python -m pytest backend/tests -q` · Your own PDF: `RESUME_PDF=path.pdf python -m pytest backend/tests -k real`
+· Type-check + build: `npm run build`
 
 ## Deploy (Vercel)
 
-1. Create a MongoDB Atlas cluster; allow Vercel's IPs (or 0.0.0.0/0 with a strong password).
-2. Import the repo in Vercel. Set env vars: `MONGODB_URI`, `MONGO_DB_NAME`, `ADMIN_PASSWORD_HASH`, `APP_SECRET`.
-3. Deploy. `vercel.json` adds CSP/HSTS headers, routes `/api/*` to FastAPI, and keeps `/admin` out of search engines.
+1. MongoDB Atlas cluster → `MONGODB_URI`.
+2. Env vars: `MONGODB_URI`, `APP_SECRET`, `CRON_SECRET`, `PUBLIC_URL` (e.g. `https://proofolio.app`).
+   Optional: `GOOGLE_CLIENT_ID/SECRET`, `GITHUB_CLIENT_ID/SECRET`, `GITHUB_TOKEN`.
+3. `vercel.json` routes `/api/*` to FastAPI, sets CSP/HSTS, keeps `/app`, `/preview`, `/r/*` out of
+   search engines, and runs `/api/cron/sync` daily (re-syncs GitHub evidence + agent checks, 20 users/run).
 
-## How the pieces work
+## How it works (be able to explain each of these)
 
-**Admin auth.** One password, stored only as a scrypt hash in an env var. Login sets a random
-session token in an `HttpOnly; SameSite=Strict; Secure` cookie (only its SHA-256 is stored in
-Mongo, with a TTL). 5 failed logins per IP → 15-minute lockout, tracked in Mongo so it holds
-across serverless instances. Writes also require a same-origin `Origin` header. The `/admin` URL
-is not a secret and doesn't need to be.
+**Tenancy.** Every per-user document carries `owner_id`; every route takes it from the session,
+never from the request. Lookups by an id the client sends always add `owner_id`, so another user's
+id gives 404 (not 403 — no existence leak). `tests/test_isolation.py` proves it for versions, links,
+inbox, media and AI keys.
 
-**Content.** Everything on the page lives in one JSON document validated by Pydantic
-(`extra="forbid"`). The admin form is generated from the JSON's shape, so adding a field to the
-schema + defaults makes it editable with no UI work. Images upload to Mongo (≤4 MB, PNG/JPEG/WebP
-verified by magic bytes — no SVG). Videos: YouTube/Vimeo/Loom embed URLs or a hosted `.mp4`.
+**Auth.** Email+password (scrypt) or Google. Session = random token in an `HttpOnly; SameSite=Strict`
+cookie; only its SHA-256 is stored, with a TTL. Login failures are limited per IP *and* per account.
+Unknown email and wrong password return the same error, with equal timing. Google links to an
+existing account by verified email; if that account was password-only and unverified, its password
+and sessions are wiped (pre-account-hijacking defence). OAuth `state` is checked against a Lax cookie;
+for GitHub "connect" the state is also stored server-side because the Strict session cookie isn't sent
+on the redirect back from github.com.
 
-**Resume.** The master resume is JSON. Two renderers read it:
-- `backend/resume_tex.py` → LaTeX in the Jake's-Resume layout (escapes `& % $ # _ { } ~ ^ \`, maps → ≠ — etc.).
-  Verified to compile with pdflatex to one Letter page matching the original PDF.
-- `src/resume/ResumeDocument.tsx` → HTML twin (Computer Modern, same margins/indents/spacing),
-  printed via the browser's *Save as PDF* — selectable text, ATS-readable, no server needed.
-`**bold**` in bullets becomes `\textbf{}` / `<strong>` in both.
+**Imports never overwrite.** PDF and LinkedIn imports produce a resume; "merge" only adds entries that
+aren't there and fills empty fields. GitHub imports refresh evidence on existing projects (matched by
+repo URL or name) and never touch text you wrote.
 
-**AI tailor.** Your key is encrypted (Fernet, `APP_SECRET`) and only used server-side; the browser
-only ever sees the last 4 characters. The model edits JSON, never LaTeX, and its output is
-validated against the schema (one retry on invalid JSON). Then:
-- **pinned facts:** header, education, company/role/dates/location and project names/links are copied back from the master;
-- **honesty guard:** experiences, projects or skills not in the master are **errors** (can't be saved — also enforced by the API);
-  numbers that don't appear anywhere in the master are **warnings**;
-- you review a diff, refine in a chat loop ("shorter", "drop X"), and save it as a named version per application.
+**Resume PDF parser (no AI).** Words with positions/fonts → lines → sections by heading → per-section
+rules; right-aligned dates/locations split by gaps; bold runs kept as `**bold**`; link annotations give
+real URLs; `(cid:N)` glyphs treated as bullets. Returns a confidence score + warnings. Designed for
+text-based single-column resumes; two-column layouts are detected and flagged. pdfplumber is MIT —
+PyMuPDF/pymupdf4llm and OpenResume are AGPL, so they're not used in this hosted service.
 
-**Themes.** `jidou` (default) plus six styles studied from popular sites — tokens and layout
-patterns only, no code copied: Spotlight (brittanychiang.com), Midnight (linear.app), Notes
-(leerob.com), Neo-brutal (gumroad.com), Bento (bento.me / linktr.ee), Raw (brutalistwebsites.com).
-Palettes avoid purple/indigo gradients, slate+cyan and neon glows. Preview any theme with `/?theme=<id>`;
-optionally let visitors switch from the footer.
+**LinkedIn.** Uses the user's own data export ZIP (legal, free). Only known CSVs are read, in memory,
+with size caps (zip-bomb safe, no path traversal).
 
-## Product roadmap (not built yet)
+**GitHub evidence.** Commits are counted with `?author=<login>`, so team repos show the user's own
+work, and the proof link goes to exactly that list. README "Features" bullets become highlights.
 
-Every document already carries `owner_id`. Turning this into a product needs: sign-up + per-user
-auth (replace the env-var password), tenant routing (subdomain or `/u/<name>`), per-user media
-storage (S3/R2 instead of Mongo), usage limits on AI calls, and billing. Scope that separately.
+**Job match.** ~200 skills with aliases and boundary rules (`C` ≠ `C++`, "Google"/"go fast" ≠ Go),
+weighted ×1.5 under "requirements", ×0.5 under "nice to have". Output: on resume / provable but
+missing / not in evidence, plus an honest "potential" score.
+
+**Honesty guard (AI).** The model edits JSON; dates, titles, links are pinned back from the master;
+new employers/projects/skills block saving (server-side too); numbers not in the master are flagged.
+README→bullets drops any bullet containing a number the README doesn't contain.
+
+**Agent inbox.** Deterministic rules (better project than your weakest resume project, skill used in
+≥2 projects but not listed, stack drift from GitHub languages) create suggestions with a stable key,
+so dismissed ones never come back. Suggestions auto-resolve when you act on your own. Accepting
+edits the master resume; nothing changes without a click.
+*Next (the AI-engineering work):* log accept/dismiss, build an eval set, tune `project_score`
+weights against acceptance rate, add an LLM judge for "is bullet B stronger than A?".
+
+**Tracked links.** `/r/<random token>`; opens are counted unless the viewer is the owner or a bot
+(link-preview crawlers, headless browsers). Stored: time, mobile/desktop, referring host. No IPs.
+Views auto-delete after 180 days. Your private label is never sent to the viewer.
+
+## Not built yet (product roadmap)
+
+- Email verification and password reset (needs an email provider, e.g. Resend/SES).
+- Billing (Razorpay/Stripe) and plan limits; "Made with Proofolio" badge removal as a Pro perk.
+- Custom domains; S3/R2 for media (images are in Mongo today, 40 per user).
+- LLM fallback for low-confidence PDF parses; certifications/achievements sections.
+- Recruiter-side search, placement-cell (B2B) cohort dashboards, interview prep from your repos.

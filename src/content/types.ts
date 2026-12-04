@@ -1,9 +1,11 @@
 // Shape of the public site's content. Mirrors backend/schemas.py PortfolioContent (extra keys are rejected there).
 export interface Link { label: string; href: string }
 export interface Media { kind: "video" | "embed" | "image"; src: string; poster: string; alt: string }
+export interface Signals { commits: number; stars: number; pushedAt: string; languages: string[]; syncedAt: string }
 export interface Project {
   slug: string; title: string; tagline: string; stack: string[]; highlights: string[];
   role: string; repo: string; live: string; media: Media; featured: boolean;
+  category: string; evidence: Link[]; source: "manual" | "github" | "import"; signals: Signals;
 }
 export interface ArchiveItem { name: string; description: string; stack: string[]; repo: string }
 export interface Domain { title: string; summary: string; tags: string[]; evidence: string[] }
@@ -27,6 +29,7 @@ export interface PortfolioContent {
   skills: SkillGroup[];
   education: Education[];
   about: { paragraphs: string[] };
+  categories: string[];
 }
 
-export interface SiteSettings { content: PortfolioContent; theme: string; allowThemeSwitch: boolean }
+export interface SiteSettings { content: PortfolioContent; theme: string; allowThemeSwitch: boolean; published: boolean }

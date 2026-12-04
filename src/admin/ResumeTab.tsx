@@ -9,7 +9,7 @@ import type { Resume } from "../resume/types";
 
 export function ResumeTab() {
   const load = useCallback(async () => {
-    const [resume, d] = await Promise.all([api<Resume>("/admin/resume"), api<{ resume: Resume }>("/admin/defaults")]);
+    const [resume, d] = await Promise.all([api<Resume>("/app/resume"), api<{ resume: Resume }>("/app/defaults")]);
     return { resume, defaults: d.resume };
   }, []);
   const { data, setData, error } = useLoad(load);
@@ -20,7 +20,7 @@ export function ResumeTab() {
 
   const save = async () => {
     setStatus({ kind: "busy" });
-    try { await api("/admin/resume", { method: "PUT", json: data.resume }); setDirty(false); setStatus({ kind: "ok", text: "Master resume saved. AI tailoring now uses this version." }); }
+    try { await api("/app/resume", { method: "PUT", json: data.resume }); setDirty(false); setStatus({ kind: "ok", text: "Master resume saved. AI tailoring now uses this version." }); }
     catch (e) { setStatus(fromError(e)); }
   };
 

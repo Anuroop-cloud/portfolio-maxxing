@@ -2,6 +2,7 @@ import type { SkillGroup } from "../content/types";
 import { SectionHeader } from "./SectionHeader";
 
 export function Stack({ groups, num }: { groups: SkillGroup[]; num: string }) {
+  if (!groups.some((g) => g.items.length)) return null;
   return (
     <section className="section" id="stack">
       <SectionHeader num={`${num} // STACK`} title="Tools of the trade" tagline="What I reach for, grouped by layer." />

@@ -1,7 +1,8 @@
 import type { Media } from "../content/types";
 
-/** Video/embed/image slot for a project. Empty src renders a labeled placeholder of the same size. */
-export function MediaSlot({ media, label }: { media: Media; label: string }) {
+/** Video/embed/image slot for a project. Empty src renders nothing on public pages, or a placeholder if asked. */
+export function MediaSlot({ media, label, placeholder = false }: { media: Media; label: string; placeholder?: boolean }) {
+  if (!media.src && !placeholder) return null;
   if (!media.src) {
     return (
       <div className="media-slot is-empty" role="img" aria-label={`${label} demo coming soon`}>

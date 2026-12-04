@@ -51,11 +51,15 @@ def _call_anthropic(key: str, model: str, system: str, messages: list[dict]) -> 
 
 
 def _call_openai(key: str, model: str, system: str, messages: list[dict]) -> str:
+    body: dict = {"model": model, "messages": [{"role": "system", "content": system}, *messages]}
+    # OpenAI rejects json_object mode unless the word "json" appears in the messages. Our real
+    # prompts ask for JSON; the connection test ("Reply with: ok") doesn't, so it runs in plain mode.
+    if "json" in (system + " " + " ".join(str(m.get("content", "")) for m in messages)).lower():
+        body["response_format"] = {"type": "json_object"}
     r = httpx.post(
         "https://api.openai.com/v1/chat/completions",
         headers={"authorization": f"Bearer {key}", "content-type": "application/json"},
-        json={"model": model, "messages": [{"role": "system", "content": system}, *messages],
-              "response_format": {"type": "json_object"}},
+        json=body,
         timeout=TIMEOUT,
     )
     _raise_for_provider(r, "OpenAI")
@@ -183,3 +187,29 @@ def test_key(provider: str, key: str, model: str) -> str:
     out = call_model(provider, key, model, "Reply with the single word: ok",
                      [{"role": "user", "content": "ping"}])
     return out.strip()[:40]
+
+
+# ── Draft project bullets from a README (optional; uses the user's key) ───────
+BULLETS_PROMPT = """You write resume bullets for ONE software project, using ONLY the README and commit
+messages provided. Return ONLY JSON: {"bullets": ["...", "...", "..."]}
+
+Rules:
+1. 2–3 bullets, each one line (max ~30 words), starting with a strong past-tense verb.
+2. Only state what the README or commits say. No invented metrics, users, scale, companies or outcomes.
+   If the README has no numbers, use none.
+3. Name the concrete techniques and tools the README mentions; wrap 1–3 key terms per bullet in **bold**.
+4. If the README is too thin to support a claim, write fewer bullets rather than guessing."""
+
+
+def draft_bullets(provider: str, key: str, model: str, readme: str, commits: list[str], title: str) -> list[str]:
+    payload = {"PROJECT": title, "README": readme[:15000], "MY_COMMIT_MESSAGES": commits[:30]}
+    raw = call_model(provider, key, model, BULLETS_PROMPT, [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}])
+    try:
+        data = extract_json(raw)
+        bullets = [str(b).strip()[:400] for b in data.get("bullets", []) if str(b).strip()]
+    except ValueError:
+        raise HTTPException(502, "The model didn't return bullets. Try again.")
+    # Numbers the README never mentions are the classic hallucination; drop those bullets.
+    source = (readme + " " + " ".join(commits)).lower()
+    kept = [b for b in bullets if all(n.strip().lower() in source for n in _NUM.findall(b.replace("**", "")))]
+    return kept[:3]

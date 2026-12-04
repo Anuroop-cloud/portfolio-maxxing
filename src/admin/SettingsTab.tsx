@@ -6,7 +6,7 @@ import { useLoad } from "./useLoad";
 interface AISettings { provider: "anthropic" | "openai"; model: string; defaultModels: Record<string, string>; hasKey: boolean; keyHint: string; storageAvailable: boolean }
 
 export function SettingsTab() {
-  const load = useCallback(() => api<AISettings>("/admin/ai/settings"), []);
+  const load = useCallback(() => api<AISettings>("/app/ai/settings"), []);
   const { data, setData, error } = useLoad(load);
   const [key, setKey] = useState("");
   const [status, setStatus] = useState<StatusState>({ kind: "idle" });
@@ -16,13 +16,13 @@ export function SettingsTab() {
   const save = async (extra: { clearKey?: boolean } = {}) => {
     setStatus({ kind: "busy" });
     try {
-      const s = await api<AISettings>("/admin/ai/settings", { method: "PUT", json: { provider: data.provider, model: data.model, apiKey: key, ...extra } });
+      const s = await api<AISettings>("/app/ai/settings", { method: "PUT", json: { provider: data.provider, model: data.model, apiKey: key, ...extra } });
       setData(s); setKey(""); setStatus({ kind: "ok", text: extra.clearKey ? "Key removed." : "Saved." });
     } catch (e) { setStatus(fromError(e)); }
   };
   const test = async () => {
     setStatus({ kind: "busy" });
-    try { const r = await api<{ reply: string; model: string }>("/admin/ai/test", { method: "POST" }); setStatus({ kind: "ok", text: `Connected to ${r.model}. Reply: “${r.reply}”` }); }
+    try { const r = await api<{ reply: string; model: string }>("/app/ai/test", { method: "POST" }); setStatus({ kind: "ok", text: `Connected to ${r.model}. Reply: “${r.reply}”` }); }
     catch (e) { setStatus(fromError(e)); }
   };
 
@@ -53,10 +53,6 @@ export function SettingsTab() {
           {data.hasKey && <button className="adm-ghost danger" onClick={() => confirm("Remove the saved key?") && save({ clearKey: true })}>Remove key</button>}
         </div>
         <Status s={status} />
-      </section>
-      <section className="adm-card">
-        <h2>Admin password</h2>
-        <p className="adm-muted">The password lives in the server's environment as a scrypt hash (<code>ADMIN_PASSWORD_HASH</code>), not in the database. To change it, run <code>python -m backend.setup</code> and update the env var on Vercel.</p>
       </section>
     </div>
   );

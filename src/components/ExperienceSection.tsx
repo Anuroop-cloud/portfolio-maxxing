@@ -3,9 +3,10 @@ import { Rich } from "../Rich";
 import { SectionHeader } from "./SectionHeader";
 
 export function ExperienceSection({ items, num }: { items: Experience[]; num: string }) {
+  if (!items.length) return null;
   return (
     <section className="section" id="experience">
-      <SectionHeader num={`${num} // EXPERIENCE`} title="Where I work" tagline="Production systems, real users, real incidents." />
+      <SectionHeader num={`${num} // EXPERIENCE`} title="Where I work" tagline="Roles, dates, and what I shipped." />
       <ol className="exp-list">
         {items.map((x) => (
           <li className="exp-row" key={`${x.company}-${x.role}`} data-reveal>

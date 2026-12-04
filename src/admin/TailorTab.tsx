@@ -11,16 +11,16 @@ import type { Resume } from "../resume/types";
 interface TailorResult { resume: Resume; notes: string; errors: string[]; warnings: string[] }
 interface Turn { role: "user" | "assistant"; content: string }
 
-export function TailorTab({ onSaved }: { onSaved: () => void }) {
+export function TailorTab({ onSaved, initialJd = "" }: { onSaved: () => void; initialJd?: string }) {
   const load = useCallback(async () => {
-    const [master, ai] = await Promise.all([api<Resume>("/admin/resume"), api<{ hasKey: boolean; provider: string }>("/admin/ai/settings")]);
+    const [master, ai] = await Promise.all([api<Resume>("/app/resume"), api<{ hasKey: boolean; provider: string }>("/app/ai/settings")]);
     return { master, ai };
   }, []);
   const { data, error } = useLoad(load);
 
   const [title, setTitle] = useState("");
   const [company, setCompany] = useState("");
-  const [jd, setJd] = useState("");
+  const [jd, setJd] = useState(initialJd);
   const [instructions, setInstructions] = useState("");
   const [followUp, setFollowUp] = useState("");
   const [result, setResult] = useState<TailorResult | null>(null);
@@ -32,14 +32,14 @@ export function TailorTab({ onSaved }: { onSaved: () => void }) {
   if (!data) return <p className="adm-muted">Loading…</p>;
   if (!data.ai.hasKey) return (
     <div className="adm-page"><h1>AI tailor</h1>
-      <div className="adm-card"><p>Add your Claude or OpenAI API key in <a href="/admin/settings">Settings</a> first. It's encrypted at rest and only used from the server.</p></div>
+      <div className="adm-card"><p>Add your Claude or OpenAI API key in <a href="/app/settings">Settings</a> first. It's encrypted at rest and only used from the server.</p></div>
     </div>
   );
 
   const run = async (instr: string, refine: boolean) => {
     setStatus({ kind: "busy", text: "" });
     try {
-      const r = await api<TailorResult>("/admin/ai/tailor", { method: "POST", json: {
+      const r = await api<TailorResult>("/app/ai/tailor", { method: "POST", json: {
         jobDescription: jd, instructions: instr, draft: refine ? result?.resume : null, history: refine ? history : [],
       } });
       setResult(r);
@@ -53,7 +53,7 @@ export function TailorTab({ onSaved }: { onSaved: () => void }) {
     if (!result) return;
     setStatus({ kind: "busy" });
     try {
-      await api("/admin/resume/versions", { method: "POST", json: { title: title || "Untitled", company, jobDescription: jd, resume: result.resume } });
+      await api("/app/resume/versions", { method: "POST", json: { title: title || "Untitled", company, jobDescription: jd, resume: result.resume } });
       onSaved();
     } catch (e) { setStatus(fromError(e)); }
   };

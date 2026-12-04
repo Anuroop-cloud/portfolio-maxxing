@@ -1,4 +1,8 @@
-"""MongoDB access. One client per process (reused across warm serverless invocations)."""
+"""MongoDB access. One client per process (reused across warm serverless invocations).
+
+Tenancy rule: every per-user document has `owner_id` (= str(user _id)) and every query a route
+makes includes it. Lookups by an id the client supplies always add `owner_id` too, so guessing
+another user's document id returns 404, not their data."""
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
@@ -11,6 +15,10 @@ _indexes_ready = False
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)  # Mongo stores naive UTC
+
+
+def iso(dt: datetime | None) -> str:
+    return dt.isoformat() + "Z" if dt else ""
 
 
 def _make_client():
@@ -29,13 +37,32 @@ def get_db():
         _client = _make_client()
     db = _client[config.MONGO_DB_NAME]
     if not _indexes_ready:
-        # TTL indexes let MongoDB delete expired sessions / old login failures on its own.
+        db.users.create_index("email", unique=True)
+        # partial (not sparse) so many users can have no username / no Google account yet
+        db.users.create_index("username", unique=True, partialFilterExpression={"username": {"$type": "string"}})
+        db.users.create_index("google_sub", unique=True, partialFilterExpression={"google_sub": {"$type": "string"}})
+        # TTL indexes: MongoDB deletes expired sessions / old rate events / old link views on its own.
         db.sessions.create_index("expires_at", expireAfterSeconds=0)
-        db.login_failures.create_index("at", expireAfterSeconds=config.LOGIN_WINDOW_SECONDS)
-        db.login_failures.create_index("ip")
+        db.sessions.create_index("owner_id")
+        db.rate_events.create_index("at", expireAfterSeconds=24 * 3600)
+        db.rate_events.create_index([("bucket", 1), ("key", 1), ("at", -1)])
+        db.sites.create_index("owner_id", unique=True)
+        db.resumes.create_index("owner_id", unique=True)
         db.resume_versions.create_index([("owner_id", 1), ("created_at", -1)])
+        db.notifications.create_index([("owner_id", 1), ("status", 1), ("created_at", -1)])
+        db.notifications.create_index([("owner_id", 1), ("key", 1)], unique=True)
+        db.share_links.create_index("owner_id")
+        db.link_views.create_index("at", expireAfterSeconds=config.LINK_VIEW_RETENTION_DAYS * 24 * 3600)
+        db.link_views.create_index([("token", 1), ("at", -1)])
+        db.oauth_states.create_index("expires_at", expireAfterSeconds=0)
+        db.github_repos.create_index([("owner_id", 1), ("full_name", 1)], unique=True)
         _indexes_ready = True
     return db
+
+
+# Every collection that holds per-user data. Account deletion wipes all of them.
+USER_COLLECTIONS = ("sites", "resumes", "resume_versions", "media", "ai_settings", "notifications",
+                    "share_links", "github_repos", "sessions", "imports")
 
 
 def reset_for_tests():
