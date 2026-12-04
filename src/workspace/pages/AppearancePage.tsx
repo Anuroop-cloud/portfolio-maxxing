@@ -49,6 +49,7 @@ export function AppearancePage() {
       </div>
       <label className="row block">
         <Toggle checked={site.allowThemeSwitch} onChange={(v) => update((s) => ({ ...s, allowThemeSwitch: v }))} label="Let visitors switch themes" />
+        <Toggle checked={site.showGitHub ?? true} onChange={(v) => update((s) => ({ ...s, showGitHub: v }))} label="Show my GitHub stats and contribution graph" />
         <span><strong>Let visitors switch themes</strong><br /><small className="muted">Adds a picker to your footer. Their choice stays in their browser.</small></span>
       </label>
     </div>

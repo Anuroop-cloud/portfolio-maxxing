@@ -13,10 +13,11 @@ import { Domains } from "./components/Domains";
 import { Work } from "./components/Work";
 import { ExperienceSection } from "./components/ExperienceSection";
 import { Stack } from "./components/Stack";
+import { GitHubSection } from "./components/GitHubSection";
 import { About } from "./components/About";
 import { Contact } from "./components/Contact";
 import { Footer } from "./components/Footer";
-import type { SiteSettings } from "./content/types";
+import type { GitHubSnapshot, SiteSettings } from "./content/types";
 
 /** A user's public portfolio (/u/:username), or the owner's draft preview (/preview). */
 export function App({ source }: { source: SiteSource }) {
@@ -40,7 +41,7 @@ function NotFound({ preview }: { preview: boolean }) {
   );
 }
 
-function Site({ site, preview }: { site: SiteSettings; preview: boolean }) {
+function Site({ site, preview }: { site: SiteSettings & { github?: GitHubSnapshot | null }; preview: boolean }) {
   const [theme, setTheme] = useState(() => resolveTheme(site));
   const c = site.content;
   useEffect(() => { applyTheme(theme); }, [theme]);
@@ -52,6 +53,7 @@ function Site({ site, preview }: { site: SiteSettings; preview: boolean }) {
   // number only the sections that render
   const has = {
     domains: c.domains.length > 0, work: c.projects.length + c.archive.length > 0, experience: c.experience.length > 0,
+    github: !!site.github,
     stack: c.skills.some((g) => g.items.length), about: c.about.paragraphs.length + c.education.length > 0,
   };
   let n = 0;
@@ -66,6 +68,7 @@ function Site({ site, preview }: { site: SiteSettings; preview: boolean }) {
         <Hero content={c} />
         <Domains domains={c.domains} projects={c.projects} num={num(has.domains)} />
         <Work projects={c.projects} archive={c.archive} categories={c.categories} num={num(has.work)} />
+        <GitHubSection gh={site.github} num={num(has.github)} />
         <ExperienceSection items={c.experience} num={num(has.experience)} />
         <Stack groups={c.skills} num={num(has.stack)} />
         <About content={c} num={num(has.about)} />

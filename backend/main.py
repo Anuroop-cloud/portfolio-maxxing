@@ -9,7 +9,7 @@
 """
 import re
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode, urlparse
 
 import httpx
@@ -20,9 +20,9 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from pydantic import ValidationError
 
-from . import agent, ai, config
+from . import agent, fit, ai, config
 from .accounts import get_user, router as accounts_router
-from .content import (load_resume, load_site, merge_resume, norm, project_key, resume_into_content, save_resume,
+from .content import (load_resume, load_site, merge_resume, norm, project_key, project_to_resume, resume_into_content, save_resume,
                       save_site, slugify, templates)
 from .db import get_db, iso, utcnow
 from .importers import github as gh
@@ -31,7 +31,8 @@ from .importers.resume_pdf import parse_resume_pdf
 from .match import match
 from .resume_tex import render_tex
 from .schemas import (AISettingsIn, ApplyImportIn, DraftBulletsIn, GitHubImportIn, GitHubListIn, Link, MatchIn,
-                      Project, Resume, ResumeVersionIn, ShareLinkIn, Signals, SiteSettings, TailorIn)
+                      MasterProjectIn, Project, Resume, ResumeVersionIn, RoleResumeIn, ShareLinkIn, Signals, SiteSettings,
+                      TailorIn)
 from .security import (decrypt_secret, encrypt_secret, random_token, rate_limit, require_user, session_owner)
 
 app = FastAPI(
@@ -82,8 +83,9 @@ def _public_payload(owner: str, username: str) -> dict:
     content = s.content.model_dump()
     if not s.content.person.showPhone:
         content["person"]["phone"] = ""  # never ship a hidden phone number to the browser
+    gh_snap = (get_user(owner).get("github") or {}).get("profile") if s.showGitHub else None
     return {"content": content, "theme": s.theme, "allowThemeSwitch": s.allowThemeSwitch, "username": username,
-            "published": s.published}
+            "published": s.published, "showGitHub": s.showGitHub, "github": gh_snap}
 
 
 def _owner_by_username(username: str) -> str:
@@ -195,6 +197,13 @@ def app_put_site(body: SiteSettings, owner: str = Depends(require_user)):
     slugs = [p.slug for p in body.content.projects]
     if len(slugs) != len(set(slugs)):
         raise HTTPException(422, "Two projects have the same slug.")
+    # Commit/star counts are the "receipts": only the server (GitHub import/sync) may set them.
+    # Whatever the browser sends is replaced by what we stored, matched by slug, then by repo URL.
+    stored = load_site(owner).content.projects
+    by_slug = {p.slug: p.signals for p in stored}
+    by_repo = {p.repo.lower(): p.signals for p in stored if p.repo}
+    for p in body.content.projects:
+        p.signals = by_slug.get(p.slug) or by_repo.get(p.repo.lower()) or Signals()
     save_site(owner, body)
     return {"ok": True, "savedAt": iso(utcnow())}
 
@@ -251,8 +260,8 @@ def app_render_tex(body: Resume, _: str = Depends(require_user)):
 
 
 def _version_out(doc: dict, full: bool = False) -> dict:
-    out = {"id": str(doc["_id"]), "title": doc["title"], "company": doc.get("company", ""),
-           "createdAt": iso(doc["created_at"])}
+    out = {"id": str(doc["_id"]), "title": doc["title"], "company": doc.get("company", ""), "role": doc.get("role", ""),
+           "createdAt": iso(doc["created_at"]), "updatedAt": iso(doc.get("updated_at") or doc["created_at"])}
     if full:
         out.update(jobDescription=doc.get("jobDescription", ""), resume=doc["resume"])
     return out
@@ -286,6 +295,88 @@ def _find_version(owner: str, vid: str) -> dict:
 @app.get("/api/app/resume/versions/{vid}")
 def get_version(vid: str, owner: str = Depends(require_user)):
     return _version_out(_find_version(owner, vid), full=True)
+
+
+@app.put("/api/app/resume/versions/{vid}")
+def update_version(vid: str, body: ResumeVersionIn, owner: str = Depends(require_user)):
+    doc = _find_version(owner, vid)
+    if body.role and body.role not in fit.ROLES:
+        raise HTTPException(422, "Unknown role.")
+    errors, warnings = ai.honesty_check(load_resume(owner), body.resume)
+    if errors:
+        raise HTTPException(422, {"message": "This resume contains things not in your master resume.", "errors": errors})
+    get_db().resume_versions.update_one({"_id": doc["_id"], "owner_id": owner},
+                                        {"$set": {**body.model_dump(), "updated_at": utcnow()}})
+    return {"ok": True, "warnings": warnings, "savedAt": iso(utcnow())}
+
+
+@app.get("/api/app/roles")
+def list_roles(_: str = Depends(require_user)):
+    return fit.role_options()
+
+
+def _readmes(owner: str) -> dict[str, str]:
+    return {(d.get("url") or "").lower(): d.get("readme") or ""
+            for d in get_db().github_repos.find({"owner_id": owner, "readme": {"$type": "string"}}, {"url": 1, "readme": 1})}
+
+
+@app.post("/api/app/resume/versions/role")
+def create_role_resume(body: RoleResumeIn, owner: str = Depends(require_user)):
+    """A child of the master resume for a kind of job: the master, with the projects that fit the role
+    picked and ordered, and skills ordered by what the role cares about. Nothing new is invented."""
+    if body.role not in fit.ROLES:
+        raise HTTPException(422, "Unknown role.")
+    db = get_db()
+    if db.resume_versions.count_documents({"owner_id": owner}) >= config.MAX_VERSIONS_PER_USER:
+        raise HTTPException(409, "Resume limit reached. Delete old ones first.")
+    master = load_resume(owner).model_dump()
+    report = fit.fit(master, master, load_site(owner).content.model_dump(), _readmes(owner), body.role, body.jobDescription)
+    ranked = sorted((p for p in report["projects"] if p["onMaster"]), key=lambda p: -p["relevance"])
+    keep = [p["key"] for p in ranked if p["relevance"] >= 25][:4] or [p["key"] for p in ranked][:4]
+    by_key = {fit._key(p["name"]): p for p in master["projects"]}
+    draft = fit.order_skills({**master, "projects": [by_key[k] for k in keep if k in by_key]},
+                             fit.target_weights(body.role, body.jobDescription))
+    res = db.resume_versions.insert_one({"title": body.title, "company": "", "jobDescription": body.jobDescription,
+                                         "role": body.role, "resume": Resume(**draft).model_dump(), "owner_id": owner,
+                                         "created_at": utcnow(), "updated_at": utcnow()})
+    return {"id": str(res.inserted_id)}
+
+
+@app.get("/api/app/resume/versions/{vid}/fit")
+def version_fit(vid: str, owner: str = Depends(require_user)):
+    doc = _find_version(owner, vid)
+    if not doc.get("role") and not doc.get("jobDescription", "").strip():
+        return {"role": "", "score": 0, "potential": 0, "projects": [], "suggestions": [], "gaps": [], "covered": [], "provable": []}
+    return fit.fit(doc["resume"], load_resume(owner).model_dump(), load_site(owner).content.model_dump(),
+                   _readmes(owner), doc.get("role", ""), doc.get("jobDescription", ""))
+
+
+@app.post("/api/app/resume/versions/{vid}/sort-skills")
+def version_sort_skills(vid: str, owner: str = Depends(require_user)):
+    doc = _find_version(owner, vid)
+    resume = Resume(**fit.order_skills(doc["resume"], fit.target_weights(doc.get("role", ""), doc.get("jobDescription", "")))).model_dump()
+    get_db().resume_versions.update_one({"_id": doc["_id"], "owner_id": owner}, {"$set": {"resume": resume, "updated_at": utcnow()}})
+    return {"resume": resume}
+
+
+@app.post("/api/app/resume/master/projects")
+def add_project_to_master(body: MasterProjectIn, owner: str = Depends(require_user)):
+    """The master resume is the dump of everything true. Putting a portfolio project on a role resume
+    first puts it here, so role resumes stay strict subsets of the master."""
+    project = next((p for p in load_site(owner).content.projects if p.slug == body.slug), None)
+    if not project:
+        raise HTTPException(404, "Project not found.")
+    master = load_resume(owner)
+    rp = project_to_resume(project)
+    key = fit._key(rp.name)
+    existing = next((p for p in master.projects if fit._key(p.name) == key), None)
+    if existing:
+        return {"project": existing.model_dump(), "added": False}
+    if len(master.projects) >= 12:
+        raise HTTPException(409, "Your master resume already has 12 projects. Remove one there first.")
+    master.projects.append(rp)
+    save_resume(owner, master)
+    return {"project": rp.model_dump(), "added": True}
 
 
 @app.delete("/api/app/resume/versions/{vid}")
@@ -405,17 +496,45 @@ def github_repos(body: GitHubListIn, owner: str = Depends(require_user)):
         raise HTTPException(400, "Enter your GitHub username or connect GitHub.")
     rate_limit("gh_list", owner, 30, 3600, "Too many GitHub lookups this hour.")
     repos = gh.list_repos(client, username, login)
-    get_db().users.update_one({"_id": ObjectId(owner)}, {"$set": {"github.username": username}})
+    db = get_db()
+    update: dict = {"github.username": username}
+    try:
+        snap = gh.profile_snapshot(client, username, repos)
+        if snap:
+            update["github.profile"] = {**snap, "updatedAt": iso(utcnow())}
+    except HTTPException:
+        pass   # the profile is a nice-to-have; the repo list still works
+    db.users.update_one({"_id": ObjectId(owner)}, {"$set": update})
+    for r in repos:   # remembered so import can skip GET /repos/{name}
+        db.github_repos.update_one({"owner_id": owner, "full_name": r["fullName"]},
+                                   {"$set": {"owner_id": owner, "full_name": r["fullName"], "listing": r, "listed_at": utcnow()}},
+                                   upsert=True)
     imported = {p.repo.lower() for p in load_site(owner).content.projects if p.repo}
     for r in repos:
         r["imported"] = r["url"].lower() in imported
-    return {"username": username, "repos": repos, "authenticated": bool(client.token)}
+    return {"username": username, "repos": repos, "authenticated": bool(client.token), **_quota(client)}
 
 
-def _upsert_repo_cache(owner: str, d: dict) -> None:
-    get_db().github_repos.update_one({"owner_id": owner, "full_name": d["fullName"]},
-                                     {"$set": {**d, "owner_id": owner, "full_name": d["fullName"], "synced_at": utcnow()}},
-                                     upsert=True)
+def _quota(client: gh.GitHubClient) -> dict:
+    return {"remaining": client.remaining,
+            "resetAt": iso(datetime.fromtimestamp(client.reset_at, timezone.utc).replace(tzinfo=None)) if client.reset_at else ""}
+
+
+DETAILS_FRESH = timedelta(hours=6)
+
+
+def _details(owner: str, client: gh.GitHubClient, full: str, username: str, force: bool = False) -> dict:
+    """Repo details from our cache when fresh (0 requests), else from GitHub (3 requests with a listing, 4 without)."""
+    doc = get_db().github_repos.find_one({"owner_id": owner, "full_name": full}) or {}
+    if not force and doc.get("readme") is not None and doc.get("synced_at") and utcnow() - doc["synced_at"] < DETAILS_FRESH \
+            and doc.get("login") == username.lower():
+        return {k: doc[k] for k in ("fullName", "name", "description", "url", "homepage", "stars", "pushedAt", "topics",
+                                     "readme", "languages", "commits", "commitsCapped", "commitMessages", "commitsUrl")}
+    d = gh.repo_details(client, full, username, known=doc.get("listing"))
+    get_db().github_repos.update_one({"owner_id": owner, "full_name": full},
+                                     {"$set": {**d, "owner_id": owner, "full_name": full, "login": username.lower(),
+                                               "synced_at": utcnow()}}, upsert=True)
+    return d
 
 
 @app.post("/api/app/github/import")
@@ -430,10 +549,23 @@ def github_import(body: GitHubImportIn, owner: str = Depends(require_user)):
     squash = lambda t: re.sub(r"[^a-z0-9]", "", project_key(t))  # noqa: E731 — "BOSSman — …" == "bossman"
     by_name = {squash(p.title): p for p in projects}
     taken = {p.slug for p in projects}
-    added, updated = [], []
-    for full in body.repos:
-        d = gh.repo_details(client, full, username)
-        _upsert_repo_cache(owner, d)
+    added, updated, skipped = [], [], []
+    stopped = ""
+    for i, full in enumerate(body.repos):
+        if not client.can_afford(4):
+            stopped = "rate"
+        else:
+            try:
+                d = _details(owner, client, full, username)
+            except HTTPException as e:
+                if e.status_code == 429:
+                    stopped = "rate"
+                else:
+                    skipped.append({"repo": full, "reason": str(e.detail)})
+                    continue
+        if stopped:   # keep what we already have; say exactly which repos are left
+            skipped += [{"repo": r, "reason": "GitHub rate limit"} for r in body.repos[i:]]
+            break
         f = gh.repo_to_project_fields(d)
         f["signals"]["syncedAt"] = iso(utcnow())
         existing = by_repo.get(d["url"].lower()) or by_name.get(squash(d["name"]))
@@ -458,7 +590,8 @@ def github_import(body: GitHubImportIn, owner: str = Depends(require_user)):
         site.content.categories.append(body.category)
     save_site(owner, site)
     result = agent.run_checks(owner)
-    return {"added": added, "updated": updated, "suggestions": result["created"]}
+    return {"added": added, "updated": updated, "skipped": skipped, "stopped": stopped,
+            "suggestions": result["created"], **_quota(client)}
 
 
 def sync_github(owner: str, limit: int = 15) -> int:
@@ -471,15 +604,23 @@ def sync_github(owner: str, limit: int = 15) -> int:
     n = 0
     for p in [p for p in site.content.projects if p.source == "github" and p.repo][:limit]:
         full = "/".join(urlparse(p.repo).path.strip("/").split("/")[:2])
+        if not client.can_afford(4):
+            break
         try:
-            d = gh.repo_details(client, full, username)
+            d = _details(owner, client, full, username, force=True)   # re-sync means "ask GitHub again"
         except HTTPException:
             continue
-        _upsert_repo_cache(owner, d)
         f = gh.repo_to_project_fields(d)
         p.signals = Signals(**{**f["signals"], "syncedAt": iso(utcnow())})
         n += 1
     save_site(owner, site)
+    if client.can_afford(3):
+        try:
+            snap = gh.profile_snapshot(client, username, gh.list_repos(client, username, login))
+            if snap:
+                get_db().users.update_one({"_id": ObjectId(owner)}, {"$set": {"github.profile": {**snap, "updatedAt": iso(utcnow())}}})
+        except HTTPException:
+            pass
     return n
 
 

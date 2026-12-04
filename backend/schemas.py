@@ -1,7 +1,7 @@
 """Pydantic models: the single source of truth for what the API accepts.
 Mirrors src/content/types.ts and src/resume/types.ts. extra="forbid" rejects typos and
 anything an LLM invents outside the schema."""
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -142,6 +142,7 @@ class SiteSettings(Strict):
     theme: Literal[THEMES] = "notes"  # type: ignore[valid-type]
     allowThemeSwitch: bool = False
     published: bool = False
+    showGitHub: bool = True   # the GitHub strip (stats + contribution graph) on the public page
 
 
 # ── Resume ────────────────────────────────────────────────────────────────────
@@ -205,7 +206,18 @@ class ResumeVersionIn(Strict):
     title: str = Field(min_length=1, max_length=160)
     company: str = S(160)
     jobDescription: str = S(20000)
+    role: str = Field(default="", max_length=40)   # a backend.fit.ROLES id; "" for one-off tailored versions
     resume: Resume
+
+
+class RoleResumeIn(Strict):
+    title: str = Field(min_length=1, max_length=160)
+    role: str = Field(max_length=40)
+    jobDescription: str = S(20000)
+
+
+class MasterProjectIn(Strict):
+    slug: str = Field(min_length=1, max_length=80)
 
 
 # ── AI ────────────────────────────────────────────────────────────────────────
@@ -313,7 +325,7 @@ class GitHubListIn(Strict):
 
 class GitHubImportIn(Strict):
     username: str = Field(default="", max_length=39)
-    repos: list[str] = Field(min_length=1, max_length=30)   # "owner/name"
+    repos: list[Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")]] = Field(min_length=1, max_length=30)
     category: str = S(60)
 
 

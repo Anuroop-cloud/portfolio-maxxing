@@ -7,6 +7,8 @@ import { useStore } from "../store";
 import { Btn, Callout, PageHeader, Toggle, relTime } from "../ui";
 
 interface Parsed { resume: Resume; confidence: number; warnings: string[]; sections: Record<string, number>; files?: string[] }
+interface Quota { remaining: number | null; resetAt: string }
+interface ImportResult extends Quota { added: string[]; updated: string[]; skipped: { repo: string; reason: string }[]; stopped: string; suggestions: number }
 interface Repo { fullName: string; name: string; description: string; url: string; language: string; stars: number; fork: boolean; private: boolean; pushedAt: string; imported: boolean; archived: boolean }
 
 export function ImportsPage() {
@@ -14,7 +16,7 @@ export function ImportsPage() {
   return (
     <div className="page">
       <PageHeader icon="📥" title="Import" subtitle="Bring in what already exists. Imports fill gaps and never overwrite what you've typed." />
-      {params.get("github") === "connected" && <Callout tone="ok" icon="✓">GitHub connected. Private and org repos you can access now show up below.</Callout>}
+      {params.get("github") === "connected" && <Callout tone="ok" icon="✓">GitHub connected. Imports now use your own 5,000-requests-an-hour quota, and your page can show your contribution graph. We only asked to read your public profile: we can't see private code or change anything.</Callout>}
       {params.get("github") === "error" && <Callout tone="error" icon="⚠️">GitHub connection didn't complete. Try again.</Callout>}
       <FileImport kind="pdf" />
       <FileImport kind="linkedin" />
@@ -102,26 +104,37 @@ function GitHubImport() {
   const [showForks, setShowForks] = useState(false);
   const [category, setCategory] = useState("");
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ tone: "ok" | "error" | "warn"; text: string } | null>(null);
+  const [quota, setQuota] = useState<Quota | null>(null);
   useEffect(() => { api<{ githubOAuth: boolean }>("/auth/config").then(setCfg).catch(() => {}); }, []);
+  // Each new repo costs 3 GitHub requests; re-imports within a few hours are free (cached).
+  const fresh = repos?.filter((r) => picked.has(r.fullName) && !r.imported).length ?? 0;
+  const tooMany = quota?.remaining != null && fresh * 3 > quota.remaining;
+  const resetTime = quota?.resetAt ? new Date(quota.resetAt + "Z").toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
 
   const list = async () => {
     setBusy(true); setMsg(null);
     try {
-      const r = await api<{ repos: Repo[] }>("/app/github/repos", { method: "POST", json: { username: username.trim() } });
-      setRepos(r.repos);
+      const r = await api<{ repos: Repo[] } & Quota>("/app/github/repos", { method: "POST", json: { username: username.trim() } });
+      setRepos(r.repos); setQuota(r);
       setPicked(new Set(r.repos.filter((x) => !x.fork && !x.imported && !x.archived).slice(0, 6).map((x) => x.fullName)));
     } catch (e) { setMsg({ tone: "error", text: (e as Error).message }); } finally { setBusy(false); }
   };
   const doImport = async () => {
     setBusy(true); setMsg(null);
     try {
-      const r = await api<{ added: string[]; updated: string[]; suggestions: number }>("/app/github/import", {
+      const r = await api<ImportResult>("/app/github/import", {
         method: "POST", json: { username: username.trim(), repos: [...picked].slice(0, 30), category } });
-      await reload(); refreshCounts();
-      setMsg({ tone: "ok", text: `Imported ${r.added.length} new, refreshed ${r.updated.length}.${r.suggestions ? ` The agent has ${r.suggestions} new suggestion(s) in your Inbox.` : ""}` });
-      setRepos((rs) => rs?.map((x) => (picked.has(x.fullName) ? { ...x, imported: true } : x)) ?? null);
-      setPicked(new Set());
+      await reload(); refreshCounts(); setQuota(r);
+      const left = new Set(r.skipped.map((x) => x.repo));
+      const at = r.resetAt ? new Date(r.resetAt + "Z").toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "later";
+      const base = `Imported ${r.added.length} new, refreshed ${r.updated.length}.`;
+      const tail = r.suggestions ? ` The agent has ${r.suggestions} new suggestion(s) in your Inbox.` : "";
+      setMsg(r.stopped === "rate"
+        ? { tone: "warn", text: `${base} GitHub's hourly limit ran out, so ${left.size} repo(s) are still ticked. Click Import again after ${at}${cfg?.githubOAuth && !me.github.connected ? ", or connect GitHub for a much bigger quota" : ""}. Nothing you imported was lost.${tail}` }
+        : { tone: r.skipped.length ? "warn" : "ok", text: `${base}${r.skipped.length ? ` Skipped: ${r.skipped.map((x) => `${x.repo} (${x.reason})`).join(", ")}.` : ""}${tail}` });
+      setRepos((rs) => rs?.map((x) => (picked.has(x.fullName) && !left.has(x.fullName) ? { ...x, imported: true } : x)) ?? null);
+      setPicked(new Set([...picked].filter((x) => left.has(x))));
     } catch (e) { setMsg({ tone: "error", text: (e as Error).message }); } finally { setBusy(false); }
   };
   const resync = async () => {
@@ -151,10 +164,16 @@ function GitHubImport() {
         </form>
         {cfg?.githubOAuth && (me.github.connected
           ? <span className="pill ok">Connected as {me.github.login}</span>
-          : <a className="btn sm" href="/api/app/github/connect">Connect GitHub (private repos, 5000 req/h)</a>)}
+          : <a className="btn sm" href="/api/app/github/connect">Connect GitHub (bigger quota + contribution graph)</a>)}
         {site?.content.projects.some((p) => p.source === "github") && <Btn small kind="quiet" disabled={busy} onClick={resync}>↻ Re-sync evidence</Btn>}
       </div>
       {msg && <Callout tone={msg.tone} icon={msg.tone === "ok" ? "✓" : "⚠️"}>{msg.text}</Callout>}
+      {quota?.remaining != null && (
+        <p className={`small ${tooMany ? "warn-text" : "muted"}`}>
+          GitHub requests left this hour: <strong>{quota.remaining}</strong>{resetTime && ` (refills at ${resetTime})`}.
+          {tooMany ? ` ${fresh} new repos need about ${fresh * 3}, so only the first ${Math.floor(quota.remaining / 3)} will import now. The rest stay ticked for next time.` : ""}
+        </p>
+      )}
       {repos && (
         <>
           <div className="row wrap small">

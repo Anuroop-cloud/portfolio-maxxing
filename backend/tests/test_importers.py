@@ -176,7 +176,7 @@ def test_github_import_creates_projects_with_evidence(client, monkeypatch):
 def test_github_bad_repo_name(client, monkeypatch):
     monkeypatch.setattr(gh, "GitHubClient", lambda token="": FakeGitHub())
     r = client.post("/api/app/github/import", json={"username": "octo", "repos": ["../../etc/passwd"]})
-    assert r.status_code == 400
+    assert r.status_code == 422
 
 
 def test_github_oauth_state_bound_to_user(client, make_client, monkeypatch):
@@ -215,3 +215,65 @@ def test_github_import_attaches_to_project_from_resume(client, monkeypatch):
     assert len(site["projects"]) == before and r["updated"] == ["bossman"]
     boss = next(p for p in site["projects"] if p["slug"] == "bossman")
     assert boss["signals"]["commits"] == 57 and boss["source"] == "github"
+
+
+class QuotaGitHub(FakeGitHub):
+    """Behaves like GitHub with `left` requests remaining this hour."""
+    def __init__(self, left):
+        super().__init__()
+        self.left = left
+
+    def fetch(self, path, params=None, raw=False):
+        if self.left <= 0:
+            from fastapi import HTTPException
+            raise HTTPException(429, "GitHub rate limit reached.")
+        self.left -= 1
+        self.remaining = self.left
+        if path.startswith("/repos/octo/r"):   # r1, r2, ... all reuse agent-os's fixtures
+            path = "/repos/octo/agent-os" + path[len("/repos/octo/r") + 1:]
+        if path == "/users/octo":
+            return {"login": "octo", "name": "Octo", "avatar_url": "https://a/x.png", "html_url": "https://github.com/octo",
+                    "followers": 3, "public_repos": 5, "created_at": "2020-01-02T00:00:00Z"}
+        if path == "/users/octo/repos":
+            return [{"full_name": f"octo/r{i}", "name": f"r{i}", "description": "", "html_url": f"https://github.com/octo/r{i}",
+                     "homepage": "", "language": "Python", "stargazers_count": i, "pushed_at": "2026-11-20T10:00:00Z",
+                     "topics": []} for i in range(1, 6)]
+        return super().fetch(path, params, raw)
+
+
+def test_github_import_saves_partial_progress_and_uses_listing(client, monkeypatch):
+    fake = QuotaGitHub(left=9)   # list(1) + profile(1) leaves 7: enough for 2 repos at 3 requests each
+    monkeypatch.setattr(gh, "GitHubClient", lambda token="": fake)
+    listed = client.post("/api/app/github/repos", json={"username": "octo"}).json()
+    assert len(listed["repos"]) == 5
+    assert client.get("/api/app/preview").json()["github"]["stars"] == 15   # profile snapshot from the listing
+    r = client.post("/api/app/github/import", json={"username": "octo", "repos": [f"octo/r{i}" for i in range(1, 6)]}).json()
+    assert r["added"] == ["r1", "r2"] and r["stopped"] == "rate"     # 7 left: r1 (3), r2 (3), then 1 < 4 → stop cleanly
+    assert [s["repo"] for s in r["skipped"]] == ["octo/r3", "octo/r4", "octo/r5"]
+    assert not any(c == "/repos/octo/r1" for c in fake.calls)       # metadata came from the listing
+    titles = [p["slug"] for p in client.get("/api/app/site").json()["content"]["projects"]]
+    assert "r1" in titles                                            # the partial import was saved
+
+
+def test_github_details_are_cached_between_imports(client, monkeypatch):
+    fake = FakeGitHub()
+    monkeypatch.setattr(gh, "GitHubClient", lambda token="": fake)
+    client.post("/api/app/github/import", json={"username": "octo", "repos": ["octo/agent-os"]})
+    n = len(fake.calls)
+    client.post("/api/app/github/import", json={"username": "octo", "repos": ["octo/agent-os"]})
+    assert len(fake.calls) == n                                      # second import: zero GitHub requests
+
+
+def test_signals_cannot_be_forged_from_the_browser(client, monkeypatch):
+    fake = FakeGitHub()
+    monkeypatch.setattr(gh, "GitHubClient", lambda token="": fake)
+    client.post("/api/app/github/import", json={"username": "octo", "repos": ["octo/agent-os"]})
+    site = client.get("/api/app/site").json()
+    p = next(x for x in site["content"]["projects"] if x["slug"] == "agent-os")
+    p["signals"]["commits"] = 9999
+    p["title"] = "Agent OS (renamed)"
+    site["content"]["projects"].append({**p, "slug": "fake", "repo": "", "signals": {**p["signals"], "stars": 5000}})
+    assert client.put("/api/app/site", json=site).status_code == 200
+    saved = {x["slug"]: x for x in client.get("/api/app/site").json()["content"]["projects"]}
+    assert saved["agent-os"]["signals"]["commits"] == 57 and saved["agent-os"]["title"] == "Agent OS (renamed)"
+    assert saved["fake"]["signals"]["stars"] == 0

@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import type { SiteSettings } from "../content/types";
+import type { GitHubSnapshot, SiteSettings } from "../content/types";
 import { THEMES } from "../themes";
 
 const VISITOR_KEY = "pf-visitor-theme";
 
 export type SiteSource = { kind: "public"; username: string } | { kind: "preview" };
-export type SiteState = { status: "loading" } | { status: "missing" } | { status: "ok"; site: SiteSettings & { username: string } };
+export type SiteState = { status: "loading" } | { status: "missing" } | { status: "ok"; site: SiteSettings & { username: string; github?: GitHubSnapshot | null } };
 
 /** Loads a published profile by username, or (signed in) your own draft for "see what recruiters see". */
 export function useSite(source: SiteSource): SiteState {

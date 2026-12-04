@@ -17,7 +17,7 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { UsernameGate } from "./pages/UsernameGate";
 import { ResumeTab } from "../admin/ResumeTab";
 import { TailorTab } from "../admin/TailorTab";
-import { VersionsTab } from "../admin/VersionsTab";
+import { NewResumePage, RoleResumePage, type RoleOption } from "./pages/RoleResumePage";
 import { ContentTab } from "../admin/ContentTab";
 
 export interface Me {
@@ -25,7 +25,11 @@ export interface Me {
   github: { login: string; connected: boolean; username: string }; plan: string; createdAt: string; aiKeyStorage: boolean;
 }
 
-interface Nav { page: string; sub: string; go: (to: string) => void; me: Me; setMe: (m: Me) => void; inbox: number; refreshCounts: () => void }
+export interface ResumeEntry { id: string; title: string; role: string; company: string; createdAt: string }
+interface Nav {
+  page: string; sub: string; go: (to: string) => void; me: Me; setMe: (m: Me) => void; inbox: number; refreshCounts: () => void;
+  resumes: ResumeEntry[]; refreshResumes: () => void;
+}
 const NavCtx = createContext<Nav | null>(null);
 export const useNav = () => {
   const n = useContext(NavCtx);
@@ -42,10 +46,8 @@ const NAV: { group: string; items: { id: string; icon: string; label: string }[]
     { id: "imports", icon: "📥", label: "Import" },
   ] },
   { group: "Job search", items: [
-    { id: "resume", icon: "📄", label: "Master resume" },
-    { id: "match", icon: "🎯", label: "Job match" },
+    { id: "match", icon: "🔎", label: "Job match" },
     { id: "tailor", icon: "✨", label: "AI tailor" },
-    { id: "versions", icon: "🗂️", label: "Versions" },
     { id: "links", icon: "🔗", label: "Tracked links" },
   ] },
   { group: "Site", items: [
@@ -54,7 +56,11 @@ const NAV: { group: string; items: { id: string; icon: string; label: string }[]
     { id: "fields", icon: "🧰", label: "All fields" },
   ] },
 ];
-const TITLES = Object.fromEntries(NAV.flatMap((g) => g.items.map((i) => [i.id, i])));
+// Pages that live in the "Resumes" folder rather than the flat nav.
+const FOLDER_PAGES = { resume: { id: "resume", icon: "📄", label: "Master resume" }, resumes: { id: "resumes", icon: "📁", label: "Resumes" },
+  versions: { id: "versions", icon: "📁", label: "Resumes" } };
+const TITLES: Record<string, { id: string; icon: string; label: string }> =
+  { ...Object.fromEntries(NAV.flatMap((g) => g.items.map((i) => [i.id, i]))), ...FOLDER_PAGES };
 
 function parse(): { page: string; sub: string } {
   const [, , page = "home", sub = ""] = window.location.pathname.split("/");
@@ -83,7 +89,11 @@ function Shell({ me, setMe }: { me: Me; setMe: (m: Me) => void }) {
   const [{ page, sub }, setRoute] = useState(parse);
   const [drawer, setDrawer] = useState(false);
   const [inbox, setInbox] = useState(0);
+  const [resumes, setResumes] = useState<ResumeEntry[]>([]);
+  const [folderOpen, setFolderOpen] = useState(true);
   const store = useStore();
+  const refreshResumes = useCallback(() => { api<ResumeEntry[]>("/app/resume/versions").then(setResumes).catch(() => {}); }, []);
+  useEffect(refreshResumes, [refreshResumes]);
 
   const refreshCounts = useCallback(() => {
     api<{ counts: { inbox: number } }>("/app/overview").then((o) => setInbox(o.counts.inbox)).catch(() => {});
@@ -106,7 +116,7 @@ function Shell({ me, setMe }: { me: Me; setMe: (m: Me) => void }) {
   const logout = async () => { await store.flush(); await api("/auth/logout", { method: "POST" }).catch(() => {}); location.href = "/"; };
 
   return (
-    <NavCtx.Provider value={{ page, sub, go, me, setMe, inbox, refreshCounts }}>
+    <NavCtx.Provider value={{ page, sub, go, me, setMe, inbox, refreshCounts, resumes, refreshResumes }}>
       <div className={`ws${drawer ? " drawer-open" : ""}`}>
         <aside className="ws-side" aria-label="Workspace">
           <div className="ws-user">
@@ -117,6 +127,21 @@ function Shell({ me, setMe }: { me: Me; setMe: (m: Me) => void }) {
             {NAV.map((g) => (
               <div className="ws-group" key={g.group || "top"}>
                 {g.group && <div className="ws-group-label">{g.group}</div>}
+                {g.group === "Job search" && (
+                  <div className="ws-tree">
+                    <button className="ws-link" aria-expanded={folderOpen} onClick={() => setFolderOpen(!folderOpen)}>
+                      <span aria-hidden="true">📁</span>Resumes<span className={`ws-tree-toggle${folderOpen ? " open" : ""}`} aria-hidden="true" style={{ marginLeft: "auto" }}>▶</span>
+                    </button>
+                    {folderOpen && <>
+                      <TreeLink to="resume" on={page === "resume"} icon="📄" label="Master resume" go={go} />
+                      {resumes.map((r) => (
+                        <TreeLink key={r.id} to={`resumes/${r.id}`} on={page === "resumes" && sub === r.id}
+                                  icon={r.role ? "🎯" : "✨"} label={r.title} go={go} />
+                      ))}
+                      <TreeLink to="resumes/new" on={page === "resumes" && sub === "new"} icon="＋" label="New resume" go={go} cls="add" />
+                    </>}
+                  </div>
+                )}
                 {g.items.map((it) => (
                   <a key={it.id} href={`/app/${it.id}`} className={`ws-link${page === it.id ? " on" : ""}`} aria-current={page === it.id ? "page" : undefined}
                     onClick={(e) => { e.preventDefault(); go(it.id); }}>
@@ -143,14 +168,25 @@ function Shell({ me, setMe }: { me: Me; setMe: (m: Me) => void }) {
   );
 }
 
+function TreeLink({ to, on, icon, label, go, cls = "" }: { to: string; on: boolean; icon: string; label: string; go: (to: string) => void; cls?: string }) {
+  return (
+    <a href={`/app/${to}`} className={`ws-link child ${cls}${on ? " on" : ""}`} aria-current={on ? "page" : undefined} title={label}
+       onClick={(e) => { e.preventDefault(); go(to); }}>
+      <span aria-hidden="true">{icon}</span><span className="ell">{label}</span>
+    </a>
+  );
+}
+
 function TopBar({ page, sub, onMenu }: { page: string; sub: string; onMenu: () => void }) {
-  const { me, go } = useNav();
+  const { me, go, resumes } = useNav();
   const { save, saveError, site } = useStore();
   const [copied, setCopied] = useState(false);
   const publicUrl = `${location.origin}/u/${me.username}`;
   const crumbs: ReactNode[] = [<a key="ws" href="/app/home" onClick={(e) => { e.preventDefault(); go("home"); }}>{me.name ? `${me.name.split(" ")[0]}'s space` : "Workspace"}</a>,
     <span key="p">{TITLES[page]?.label}</span>];
-  if (sub) crumbs.push(<span key="s">{site?.content.projects.find((p) => p.slug === sub)?.title ?? sub}</span>);
+  if (page === "resume" || page === "resumes") crumbs.splice(1, 1, <span key="f">Resumes</span>, ...(page === "resume" ? [<span key="m">Master resume</span>] : []));
+  if (sub && page === "resumes") crumbs.push(<span key="s">{sub === "new" ? "New resume" : resumes.find((r) => r.id === sub)?.title ?? "…"}</span>);
+  else if (sub) crumbs.push(<span key="s">{site?.content.projects.find((p) => p.slug === sub)?.title ?? sub}</span>);
   return (
     <div className="ws-top">
       <button className="ws-menu" aria-label="Open menu" onClick={onMenu}>☰</button>
@@ -167,7 +203,9 @@ function TopBar({ page, sub, onMenu }: { page: string; sub: string; onMenu: () =
 }
 
 function Page({ page, sub }: { page: string; sub: string }) {
-  const { go, refreshCounts } = useNav();
+  const { go, refreshCounts, refreshResumes } = useNav();
+  const [roles, setRoles] = useState<RoleOption[]>([]);
+  useEffect(() => { api<RoleOption[]>("/app/roles").then(setRoles).catch(() => {}); }, []);
   switch (page) {
     case "home": return <HomePage />;
     case "inbox": return <InboxPage />;
@@ -180,9 +218,11 @@ function Page({ page, sub }: { page: string; sub: string }) {
     case "tailor": {
       const jd = sessionStorage.getItem("pf-jd") ?? "";
       sessionStorage.removeItem("pf-jd");
-      return <div className="legacy"><TailorTab initialJd={jd} onSaved={() => { refreshCounts(); go("versions"); }} /></div>;
+      return <div className="legacy"><TailorTab initialJd={jd} onSaved={() => { refreshCounts(); refreshResumes(); go("resume"); }} /></div>;
     }
-    case "versions": return <div className="legacy"><VersionsTab /></div>;
+    case "versions": case "resumes":
+      if (!sub || sub === "new") return <NewResumePage roles={roles} />;
+      return <RoleResumePage vid={sub} roles={roles} />;
     case "links": return <LinksPage />;
     case "appearance": return <AppearancePage />;
     case "settings": return <SettingsPage />;

@@ -8,10 +8,13 @@ Everything here is deterministic. The optional AI step (drafting bullets from th
 backend/ai.py and only ever sees this README text.
 
 Rate limits: anonymous 60 requests/hour per IP; with a user's OAuth token or GITHUB_TOKEN, 5000/hour.
-Each imported repo costs ~3 requests (repo is already listed, + readme, languages, commits).
+Each imported repo costs 3 requests (README, languages, your commits): the repo's own metadata comes
+from the listing we already fetched, and details are cached for a few hours, so re-imports are free.
+The client tracks GitHub's x-ratelimit-remaining so callers can stop *before* hitting the wall.
 """
 import base64
 import re
+from collections import Counter
 
 import httpx
 from fastapi import HTTPException
@@ -27,6 +30,33 @@ class GitHubClient:
 
     def __init__(self, token: str = ""):
         self.token = token or config.GITHUB_TOKEN
+        self.remaining: int | None = None   # from the last response; None = unknown (e.g. in tests)
+        self.reset_at: int = 0              # unix seconds when the quota refills
+
+    def _note_limits(self, r: httpx.Response) -> None:
+        try:
+            self.remaining = int(r.headers["x-ratelimit-remaining"])
+            self.reset_at = int(r.headers.get("x-ratelimit-reset", "0"))
+        except (KeyError, ValueError):
+            pass
+
+    def can_afford(self, calls: int) -> bool:
+        return self.remaining is None or self.remaining >= calls
+
+    def graphql(self, query: str, variables: dict) -> dict | None:
+        """GraphQL needs a token (no anonymous access). Returns `data`, or None on any failure:
+        everything that uses it is a nice-to-have, never a reason to fail an import."""
+        if not self.token:
+            return None
+        try:
+            r = httpx.post(API + "/graphql", json={"query": query, "variables": variables}, timeout=TIMEOUT,
+                           headers={"authorization": f"Bearer {self.token}", "user-agent": f"{config.APP_NAME}-importer"})
+        except httpx.HTTPError:
+            return None
+        if r.status_code != 200:
+            return None
+        body = r.json()
+        return None if body.get("errors") else body.get("data")
 
     def fetch(self, path: str, params: dict | None = None, raw: bool = False):
         headers = {"accept": "application/vnd.github.raw" if raw else "application/vnd.github+json",
@@ -37,6 +67,7 @@ class GitHubClient:
             r = httpx.get(API + path, params=params, headers=headers, timeout=TIMEOUT)
         except httpx.HTTPError as e:
             raise HTTPException(502, f"Couldn't reach GitHub ({type(e).__name__}).")
+        self._note_limits(r)
         if r.status_code == 404:
             return None
         if r.status_code in (403, 429) and r.headers.get("x-ratelimit-remaining") == "0":
@@ -67,10 +98,16 @@ def list_repos(client: GitHubClient, username: str, authed_login: str = "") -> l
     return out
 
 
-def repo_details(client: GitHubClient, full_name: str, login: str) -> dict:
+def repo_details(client: GitHubClient, full_name: str, login: str, known: dict | None = None) -> dict:
+    """`known` is this repo's entry from list_repos; passing it saves one request."""
     if not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", full_name):
         raise HTTPException(400, f"Bad repo name: {full_name}")
-    repo = client.fetch(f"/repos/{full_name}")
+    if known:
+        repo = {"name": known["name"], "description": known["description"], "html_url": known["url"],
+                "homepage": known["homepage"], "stargazers_count": known["stars"], "pushed_at": known["pushedAt"],
+                "topics": known["topics"]}
+    else:
+        repo = client.fetch(f"/repos/{full_name}")
     if repo is None:
         raise HTTPException(404, f"Repo {full_name} not found (or private).")
     readme = client.fetch(f"/repos/{full_name}/readme", raw=True) or ""
@@ -87,6 +124,36 @@ def repo_details(client: GitHubClient, full_name: str, login: str) -> dict:
         "commitMessages": [c.get("commit", {}).get("message", "").split("\n")[0][:140] for c in commits[:30]],
         "commitsUrl": f"https://github.com/{full_name}/commits?author={login}",
     }
+
+
+# ── Profile snapshot: what we show as "GitHub" on the public page ───────────────
+CALENDAR_QUERY = """query($login: String!) { user(login: $login) { contributionsCollection { contributionCalendar {
+  totalContributions weeks { contributionDays { contributionCount date } } } } } }"""
+
+
+def profile_snapshot(client: GitHubClient, username: str, repos: list[dict]) -> dict | None:
+    """1 REST call (+1 GraphQL when we have a token). Stars and languages come from the repo
+    listing we already have, counting only the user's own non-fork repos."""
+    u = client.fetch(f"/users/{username}")
+    if not u:
+        return None
+    own = [r for r in repos if not r.get("fork") and not r.get("private")]
+    langs = Counter(r["language"] for r in own if r.get("language"))
+    snap = {
+        "login": u.get("login", username), "name": (u.get("name") or "")[:120], "avatarUrl": u.get("avatar_url") or "",
+        "url": u.get("html_url") or f"https://github.com/{username}", "bio": (u.get("bio") or "")[:240],
+        "followers": int(u.get("followers") or 0), "publicRepos": int(u.get("public_repos") or 0),
+        "since": (u.get("created_at") or "")[:10], "stars": sum(int(r.get("stars") or 0) for r in own),
+        "topLanguages": [name for name, _ in langs.most_common(6)], "contributions": None,
+    }
+    data = client.graphql(CALENDAR_QUERY, {"login": username})
+    cal = (((data or {}).get("user") or {}).get("contributionsCollection") or {}).get("contributionCalendar")
+    if cal:
+        days = [d for w in cal.get("weeks", []) for d in w.get("contributionDays", [])]
+        snap["contributions"] = {"total": int(cal.get("totalContributions") or 0),
+                                 "start": days[0]["date"] if days else "",
+                                 "days": [int(d.get("contributionCount") or 0) for d in days][-371:]}
+    return snap
 
 
 # ── README → tagline and highlights (no AI) ───────────────────────────────────

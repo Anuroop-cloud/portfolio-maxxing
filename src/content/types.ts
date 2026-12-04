@@ -32,4 +32,11 @@ export interface PortfolioContent {
   categories: string[];
 }
 
-export interface SiteSettings { content: PortfolioContent; theme: string; allowThemeSwitch: boolean; published: boolean }
+export interface SiteSettings { content: PortfolioContent; theme: string; allowThemeSwitch: boolean; published: boolean; showGitHub?: boolean }
+
+/** Server-made snapshot of the owner's GitHub (never editable from the browser). */
+export interface GitHubSnapshot {
+  login: string; name: string; avatarUrl: string; url: string; bio: string; followers: number; publicRepos: number;
+  since: string; stars: number; topLanguages: string[]; updatedAt?: string;
+  contributions: { total: number; start: string; days: number[] } | null;
+}

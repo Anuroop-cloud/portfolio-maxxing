@@ -48,7 +48,7 @@ export function HomePage() {
           <button className="stat" onClick={() => go("inbox")}><span className="stat-n">{o.counts.inbox}</span><span>suggestions waiting</span></button>
           <button className="stat" onClick={() => go("links")}><span className="stat-n">{o.views}</span><span>resume opens via tracked links</span></button>
           <button className="stat" onClick={() => go("projects")}><span className="stat-n">{o.counts.projects}</span><span>projects</span></button>
-          <button className="stat" onClick={() => go("versions")}><span className="stat-n">{o.counts.versions}</span><span>tailored versions</span></button>
+          <button className="stat" onClick={() => go("resumes/new")}><span className="stat-n">{o.counts.versions}</span><span>role &amp; tailored resumes</span></button>
         </div>
       )}
       <section className="block">

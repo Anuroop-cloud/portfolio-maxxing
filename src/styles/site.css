@@ -403,3 +403,20 @@ a.proof-chip:hover { background: var(--accent); color: var(--accent-ink, var(--b
 .project-list .project-card.no-media { grid-template-columns: 1fr; }
 .project-list .project-card.no-media .bullets { max-width: 780px; }
 .project-cat { display: block; font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--fg-3); margin-bottom: 6px; }
+
+/* ── GitHub section ── */
+.gh-num { margin: 0; font-family: var(--font-display); font-size: clamp(1.8rem, 3.4vw, 2.6rem); line-height: 1; color: var(--fg); }
+.gh-stats { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 900px) { .gh-stats { grid-template-columns: repeat(2, 1fr); } }
+.gh-cal { margin: 28px 0 0; overflow-x: auto; }
+.gh-cal svg { width: 100%; min-width: 640px; height: auto; display: block; }
+.gh-cal rect.l0 { fill: var(--line); }
+.gh-cal rect.l1 { fill: var(--accent); opacity: .3; }
+.gh-cal rect.l2 { fill: var(--accent); opacity: .55; }
+.gh-cal rect.l3 { fill: var(--accent); opacity: .8; }
+.gh-cal rect.l4 { fill: var(--accent); }
+.gh-cal figcaption { margin-top: 10px; }
+.gh-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-top: 24px; }
+.gh-asof { margin: 14px 0 0; }
+[data-theme="notes"] .stack-grid.gh-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px 24px; }
+[data-theme="notes"] .gh-num { font-size: 2rem; }
