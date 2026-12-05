@@ -77,3 +77,4 @@ def test_other_users_cannot_see_or_edit_role_resumes(client, make_client):
 def test_jd_sharpens_role_weights():
     w = fit.target_weights("frontend", "Requirements:\n- Strong Kafka experience\n")
     assert w["Kafka"] > 0 and w["React"] == 3
+

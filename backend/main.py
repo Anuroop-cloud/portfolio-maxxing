@@ -20,7 +20,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from pydantic import ValidationError
 
-from . import agent, ai, coach, config, fit
+from . import agent, ai, coach, config, fit, links
 from .accounts import get_user, router as accounts_router
 from .content import (load_resume, load_site, merge_resume, norm, project_key, project_to_resume, resume_into_content, save_resume,
                       save_site, slugify, templates)
@@ -115,7 +115,7 @@ def public_resume(username: str, response: Response):
     owner = _owner_by_username(username)
     if not load_site(owner).published:
         raise HTTPException(404, "No such profile.")
-    r = load_resume(owner).model_dump()
+    r = links.master(owner).model_dump()
     r["header"]["phone"] = ""
     response.headers["Cache-Control"] = "public, max-age=0, s-maxage=60"
     return r
@@ -146,9 +146,9 @@ def open_share_link(token: str, request: Request):
         v = get_db().resume_versions.find_one({"_id": link["version_id"], "owner_id": owner})
         if not v:
             raise HTTPException(404, "This link doesn't exist or was turned off.")
-        resume = v["resume"]
+        resume = links.resolve_version_doc(owner, v)["resume"]
     else:
-        resume = load_resume(owner).model_dump()
+        resume = links.master(owner).model_dump()
     if not link.get("show_phone"):
         resume["header"]["phone"] = ""
     ua = request.headers.get("user-agent", "").lower()
@@ -169,7 +169,7 @@ def open_share_link(token: str, request: Request):
 def overview(owner: str = Depends(require_user)):
     db = get_db()
     agent.resolve_stale(owner)
-    site, resume, user = load_site(owner), load_resume(owner), get_user(owner)
+    site, resume, user = load_site(owner), links.master(owner), get_user(owner)
     c = site.content
     return {
         "checklist": {
@@ -192,7 +192,7 @@ def overview(owner: str = Depends(require_user)):
 # ── Site content + theme ──────────────────────────────────────────────────────
 @app.get("/api/app/site")
 def app_get_site(owner: str = Depends(require_user)):
-    return load_site(owner).model_dump()
+    return links.load_site_linked(owner).model_dump()   # gives old experience/education entries their ids
 
 
 @app.put("/api/app/site")
@@ -209,6 +209,7 @@ def app_put_site(body: SiteSettings, owner: str = Depends(require_user)):
     by_repo = {p.repo.lower(): p.signals for p in stored if p.repo}
     for p in body.content.projects:
         p.signals = by_slug.get(p.slug) or by_repo.get(p.repo.lower()) or Signals()
+    links.ensure_profile_ids(body, load_site(owner))   # new entries keep a stable id resumes can link to
     save_site(owner, body)
     return {"ok": True, "savedAt": iso(utcnow())}
 
@@ -250,13 +251,13 @@ async def upload_media(request: Request, owner: str = Depends(require_user)):
 # ── Resume + versions ─────────────────────────────────────────────────────────
 @app.get("/api/app/resume")
 def app_get_resume(owner: str = Depends(require_user)):
-    return load_resume(owner).model_dump()
+    return links.master(owner).model_dump()
 
 
 @app.put("/api/app/resume")
 def app_put_resume(body: Resume, owner: str = Depends(require_user)):
-    save_resume(owner, body)
-    return {"ok": True}
+    # Returns the resume as stored: linked fields read from Profile, `own` recomputed. The editor shows it.
+    return {"ok": True, "resume": links.save_master(owner, body).model_dump()}
 
 
 @app.post("/api/app/resume/tex", response_class=PlainTextResponse)
@@ -281,38 +282,45 @@ def list_versions(owner: str = Depends(require_user)):
 
 @app.post("/api/app/resume/versions")
 def create_version(body: ResumeVersionIn, owner: str = Depends(require_user)):
-    errors, _ = ai.honesty_check(load_resume(owner), body.resume)
+    m = links.master(owner)
+    links.resolve_role(body.resume, m, skills=False)
+    errors, _ = ai.honesty_check(m, body.resume)
     if errors:  # enforced server-side too, not just by the UI
         raise HTTPException(422, {"message": "This version contains things not in your master resume.", "errors": errors})
+    links.sync_role_skills(body.resume, m)
     if get_db().resume_versions.count_documents({"owner_id": owner}) >= config.MAX_VERSIONS_PER_USER:
         raise HTTPException(409, "Version limit reached. Delete old versions first.")
     res = get_db().resume_versions.insert_one({**body.model_dump(), "owner_id": owner, "created_at": utcnow()})
     return {"id": str(res.inserted_id)}
 
 
-def _find_version(owner: str, vid: str) -> dict:
+def _find_version(owner: str, vid: str, resolve: bool = True) -> dict:
     doc = get_db().resume_versions.find_one({"_id": _oid(vid, "Version"), "owner_id": owner})
     if not doc:
         raise HTTPException(404, "Version not found.")
-    return doc
+    return links.resolve_version_doc(owner, doc) if resolve else doc
 
 
 @app.get("/api/app/resume/versions/{vid}")
 def get_version(vid: str, owner: str = Depends(require_user)):
-    return _version_out(_find_version(owner, vid), full=True)
+    doc = _find_version(owner, vid)
+    return _version_out(doc, full=True)
 
 
 @app.put("/api/app/resume/versions/{vid}")
 def update_version(vid: str, body: ResumeVersionIn, owner: str = Depends(require_user)):
-    doc = _find_version(owner, vid)
+    doc = _find_version(owner, vid, resolve=False)
     if body.role and body.role not in fit.ROLES:
         raise HTTPException(422, "Unknown role.")
-    errors, warnings = ai.honesty_check(load_resume(owner), body.resume)
+    m = links.master(owner)
+    links.resolve_role(body.resume, m, skills=False)   # link, recompute `own`, read other fields from the master
+    errors, warnings = ai.honesty_check(m, body.resume)
     if errors:
         raise HTTPException(422, {"message": "This resume contains things not in your master resume.", "errors": errors})
+    links.sync_role_skills(body.resume, m)
     get_db().resume_versions.update_one({"_id": doc["_id"], "owner_id": owner},
                                         {"$set": {**body.model_dump(), "updated_at": utcnow()}})
-    return {"ok": True, "warnings": warnings, "savedAt": iso(utcnow())}
+    return {"ok": True, "warnings": warnings, "savedAt": iso(utcnow()), "resume": body.resume.model_dump()}
 
 
 @app.get("/api/app/roles")
@@ -334,7 +342,7 @@ def create_role_resume(body: RoleResumeIn, owner: str = Depends(require_user)):
     db = get_db()
     if db.resume_versions.count_documents({"owner_id": owner}) >= config.MAX_VERSIONS_PER_USER:
         raise HTTPException(409, "Resume limit reached. Delete old ones first.")
-    master = load_resume(owner).model_dump()
+    master = links.master(owner).model_dump()
     report = fit.fit(master, master, load_site(owner).content.model_dump(), _readmes(owner), body.role, body.jobDescription)
     ranked = sorted((p for p in report["projects"] if p["onMaster"]), key=lambda p: -p["relevance"])
     keep = [p["key"] for p in ranked if p["relevance"] >= 25][:4] or [p["key"] for p in ranked][:4]
@@ -352,7 +360,7 @@ def version_fit(vid: str, owner: str = Depends(require_user)):
     doc = _find_version(owner, vid)
     if not doc.get("role") and not doc.get("jobDescription", "").strip():
         return {"role": "", "score": 0, "potential": 0, "projects": [], "suggestions": [], "gaps": [], "covered": [], "provable": []}
-    return fit.fit(doc["resume"], load_resume(owner).model_dump(), load_site(owner).content.model_dump(),
+    return fit.fit(doc["resume"], links.master(owner).model_dump(), load_site(owner).content.model_dump(),
                    _readmes(owner), doc.get("role", ""), doc.get("jobDescription", ""))
 
 
@@ -371,7 +379,7 @@ def resume_check(body: ResumeCheckIn, owner: str = Depends(require_user)):
     resume = body.resume.model_dump()
     out: dict = {"lint": coach.lint(resume, body.pages), "fit": None}
     if (body.role and body.role in fit.ROLES) or body.jobDescription.strip():
-        out["fit"] = fit.fit(resume, load_resume(owner).model_dump(), load_site(owner).content.model_dump(),
+        out["fit"] = fit.fit(resume, links.master(owner).model_dump(), load_site(owner).content.model_dump(),
                              _readmes(owner), body.role if body.role in fit.ROLES else "", body.jobDescription)
     return out
 
@@ -414,14 +422,14 @@ def add_project_to_master(body: MasterProjectIn, owner: str = Depends(require_us
     project = next((p for p in load_site(owner).content.projects if p.slug == body.slug), None)
     if not project:
         raise HTTPException(404, "Project not found.")
-    master = load_resume(owner)
-    rp = project_to_resume(project)
-    key = fit._key(rp.name)
-    existing = next((p for p in master.projects if fit._key(p.name) == key), None)
+    master = links.master(owner)
+    existing = next((p for p in master.projects if p.ref == project.slug), None)
     if existing:
         return {"project": existing.model_dump(), "added": False}
     if len(master.projects) >= 12:
         raise HTTPException(409, "Your master resume already has 12 projects. Remove one there first.")
+    rp = project_to_resume(project)
+    rp.ref = project.slug
     master.projects.append(rp)
     save_resume(owner, master)
     return {"project": rp.model_dump(), "added": True}
@@ -515,7 +523,7 @@ async def import_linkedin(request: Request, owner: str = Depends(require_user)):
 
 @app.post("/api/app/import/apply")
 def apply_import(body: ApplyImportIn, owner: str = Depends(require_user)):
-    current = load_resume(owner)
+    current = links.master(owner)
     new = body.resume if body.mode == "replace" or not (current.experience or current.projects) \
         else merge_resume(current, body.resume)
     if not new.header.name and current.header.name:
@@ -733,7 +741,7 @@ def github_disconnect(owner: str = Depends(require_user)):
 # ── Job match ─────────────────────────────────────────────────────────────────
 @app.post("/api/app/match")
 def job_match(body: MatchIn, owner: str = Depends(require_user)):
-    resume = _find_version(owner, body.versionId)["resume"] if body.versionId else load_resume(owner).model_dump()
+    resume = _find_version(owner, body.versionId)["resume"] if body.versionId else links.master(owner).model_dump()
     return match(body.jobDescription, resume, load_site(owner).content.model_dump())
 
 
@@ -820,7 +828,7 @@ def test_ai(owner: str = Depends(require_user)):
 def tailor(body: TailorIn, owner: str = Depends(require_user)):
     provider, key, model = _key_or_400(owner)
     rate_limit("ai", owner, 60, 3600, "AI limit: 60 requests an hour.")
-    return ai.tailor(provider, key, model, load_resume(owner), body.jobDescription, body.instructions,
+    return ai.tailor(provider, key, model, links.master(owner), body.jobDescription, body.instructions,
                      body.draft, [t.model_dump() for t in body.history])
 
 

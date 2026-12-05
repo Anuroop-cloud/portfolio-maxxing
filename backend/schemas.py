@@ -80,6 +80,7 @@ class Domain(Strict):
 
 
 class Experience(Strict):
+    id: str = S(24)                       # stable id so resumes can link to this entry
     company: str = S(120)
     role: str = S(120)
     type: str = S(60)
@@ -95,6 +96,7 @@ class SkillGroup(Strict):
 
 
 class Education(Strict):
+    id: str = S(24)
     school: str = S(160)
     location: str = S(120)
     degree: str = S(200)
@@ -171,6 +173,8 @@ class ResumeHeader(Strict):
     email: str = S(200)
     location: str = S(120)
     links: list[ResumeLink] = L(6)
+    ref: str = S(80)                      # what this entry follows; see backend/links.py
+    own: list[Annotated[str, Field(max_length=20)]] = Field(default_factory=list, max_length=10)  # fields edited here
 
 
 class ResumeEducation(Strict):
@@ -180,6 +184,8 @@ class ResumeEducation(Strict):
     detail: str = S(120)
     start: str = S(40)
     end: str = S(40)
+    ref: str = S(80)                      # what this entry follows; see backend/links.py
+    own: list[Annotated[str, Field(max_length=20)]] = Field(default_factory=list, max_length=10)  # fields edited here
 
 
 class ResumeExperience(Strict):
@@ -189,6 +195,8 @@ class ResumeExperience(Strict):
     start: str = S(40)
     end: str = S(40)
     bullets: list[str] = L(10)
+    ref: str = S(80)                      # what this entry follows; see backend/links.py
+    own: list[Annotated[str, Field(max_length=20)]] = Field(default_factory=list, max_length=10)  # fields edited here
 
 
 class ResumeProject(Strict):
@@ -196,6 +204,8 @@ class ResumeProject(Strict):
     stack: str = S(200)
     link: str = S(500)
     bullets: list[str] = L(8)
+    ref: str = S(80)                      # what this entry follows; see backend/links.py
+    own: list[Annotated[str, Field(max_length=20)]] = Field(default_factory=list, max_length=10)  # fields edited here
 
 
 class ResumeSkills(Strict):

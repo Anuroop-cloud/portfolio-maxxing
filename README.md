@@ -1,4 +1,4 @@
-# Proofolio — your resume, with receipts
+# Proofolio — your resume, with receipts (in Building Phase)
 
 A multi-user platform: people import their resume, LinkedIn export and GitHub, edit everything in a
 Notion-style workspace, publish a themed portfolio at `/u/<username>`, match and tailor their
@@ -54,7 +54,7 @@ Tests: `python -m pytest backend/tests -q` · Your own PDF: `RESUME_PDF=path.pdf
 3. `vercel.json` routes `/api/*` to FastAPI, sets CSP/HSTS, keeps `/app`, `/preview`, `/r/*` out of
    search engines, and runs `/api/cron/sync` daily (re-syncs GitHub evidence + agent checks, 20 users/run).
 
-## How it works (be able to explain each of these)
+## How it works 
 
 **Tenancy.** Every per-user document carries `owner_id`; every route takes it from the session,
 never from the request. Lookups by an id the client sends always add `owner_id`, so another user's

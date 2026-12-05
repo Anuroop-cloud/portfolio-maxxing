@@ -132,13 +132,16 @@ _NUM = re.compile(r"\d+(?:[.,]\d+)?\s*(?:%|x|k|m|\+)?", re.I)
 def honesty_check(master: Resume, draft: Resume) -> tuple[list[str], list[str]]:
     """Returns (errors, warnings). Errors block saving; warnings are shown for review."""
     errors, warnings = [], []
+    # A linked entry (ref) is the master's own entry, possibly reworded for this resume; others match by name.
+    m_exp_refs = {x.ref for x in master.experience if x.ref}
+    m_proj_refs = {p.ref for p in master.projects if p.ref}
     m_companies = {_norm(x.company) for x in master.experience}
     for x in draft.experience:
-        if _norm(x.company) not in m_companies:
+        if not (x.ref and x.ref in m_exp_refs) and _norm(x.company) not in m_companies:
             errors.append(f"Experience '{x.company}' is not in your master resume.")
     m_projects = {_norm(p.name.split(" — ")[0]) for p in master.projects}
     for p in draft.projects:
-        if _norm(p.name.split(" — ")[0]) not in m_projects:
+        if not (p.ref and p.ref in m_proj_refs) and _norm(p.name.split(" — ")[0]) not in m_projects:
             errors.append(f"Project '{p.name}' is not in your master resume.")
     m_skills = {_norm(i) for g in master.skills for i in g.items}
     for g in draft.skills:

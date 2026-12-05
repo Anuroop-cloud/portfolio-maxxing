@@ -10,10 +10,10 @@ export interface Project {
 export interface ArchiveItem { name: string; description: string; stack: string[]; repo: string }
 export interface Domain { title: string; summary: string; tags: string[]; evidence: string[] }
 export interface Experience {
-  company: string; role: string; type: string; location: string; start: string; end: string; highlights: string[];
+  id?: string; company: string; role: string; type: string; location: string; start: string; end: string; highlights: string[];
 }
 export interface SkillGroup { label: string; items: string[] }
-export interface Education { school: string; location: string; degree: string; detail: string; end: string }
+export interface Education { id?: string; school: string; location: string; degree: string; detail: string; end: string }
 
 export interface PortfolioContent {
   meta: { siteTitle: string; brand: string };

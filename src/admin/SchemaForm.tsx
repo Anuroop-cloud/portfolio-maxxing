@@ -17,6 +17,8 @@ export interface AddOption { key: string; label: string; value: Json; used: bool
 export interface AddSource { options: AddOption[]; noun: string; manageHref: string; manageLabel: string }
 export const AddFromContext = createContext<Record<string, AddSource>>({});
 
+/** Bookkeeping the server owns (resume links, see backend/links.py): never shown as fields. */
+const HIDDEN_KEYS = new Set(["ref", "own", "id"]);
 const LONG_KEYS = new Set(["summary", "description", "tagline", "jobDescription"]);
 const UPLOAD_KEYS = new Set(["photo", "poster"]);
 const SELECTS: Record<string, string[]> = { kind: ["video", "embed", "image"] };
@@ -80,7 +82,7 @@ export function SchemaForm({ value, onChange, defaults, path = [] }: { value: Js
   if (!isObj(value)) return null;
   return (
     <div className="sf">
-      {Object.entries(value).map(([k, v]) => (
+      {Object.entries(value).filter(([k]) => !HIDDEN_KEYS.has(k)).map(([k, v]) => (
         <Field key={k} name={k} value={v} path={[...path, k]} defaults={defaults} depth={0}
                onChange={(nv) => onChange({ ...value, [k]: nv })} />
       ))}
@@ -139,7 +141,7 @@ function Field({ name, value, onChange, path, defaults, depth = 0 }: FieldProps)
     return (
       <fieldset className={`sf-group depth-${depth}`}>
         <legend>{humanize(name)}</legend>
-        {Object.entries(value).map(([k, v]) => (
+        {Object.entries(value).filter(([k]) => !HIDDEN_KEYS.has(k)).map(([k, v]) => (
           <Field key={k} name={k} value={v} path={[...path, k]} defaults={defaults} depth={depth + 1}
                  onChange={(nv) => onChange({ ...value, [k]: nv })} />
         ))}
@@ -190,6 +192,11 @@ function ObjectList({ name, value, onChange, path, defaults, template, depth }: 
         <details key={i} className="sf-item">
           <summary>
             <span className="sf-item-title">{titleOf(item, i)}</span>
+            {isObj(item) && typeof item.ref === "string" && !item.ref.startsWith("m:") && item.ref && (
+              Array.isArray(item.own) && item.own.length > 0
+                ? <span className="sf-link own" title={`Changed here: ${(item.own as string[]).join(", ")}. The rest follows Profile.`} onClick={(e) => e.preventDefault()}>
+                    edited here <button type="button" onClick={() => onChange(value.map((x, j) => (j === i ? { ...(x as Obj), own: [] } : x)))}>Reset to Profile</button></span>
+                : <span className="sf-link" title="Linked to Profile: edits there show up here">linked</span>)}
             <span className="sf-item-actions" onClick={(e) => e.preventDefault()}>
               <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
               <button type="button" aria-label="Move down" disabled={i === value.length - 1} onClick={() => move(i, 1)}>↓</button>
@@ -198,7 +205,7 @@ function ObjectList({ name, value, onChange, path, defaults, template, depth }: 
             </span>
           </summary>
           <div className="sf-item-body">
-            {isObj(item) && Object.entries(item).map(([k, v]) => (
+            {isObj(item) && Object.entries(item).filter(([k]) => !HIDDEN_KEYS.has(k)).map(([k, v]) => (
               <Field key={k} name={k} value={v} path={[...path, i, k]} defaults={defaults} depth={depth + 1}
                      onChange={(nv) => onChange(value.map((x, j) => (j === i ? { ...(x as Obj), [k]: nv } : x)))} />
             ))}

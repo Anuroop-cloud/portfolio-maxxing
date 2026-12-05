@@ -62,6 +62,10 @@ export function BulletList({ value, onChange, placeholder = "Write a bullet. **b
   const refs = useRef<(HTMLTextAreaElement | null)[]>([]);
   const [focus, setFocus] = useState<number | null>(null);
   useEffect(() => { if (focus !== null) { refs.current[focus]?.focus(); setFocus(null); } }, [focus, value.length]);
+  // Size every box to its text, not just the one being typed in: otherwise long bullets open cut to one line.
+  useLayoutEffect(() => {
+    for (const t of refs.current) if (t) { t.style.height = "auto"; t.style.height = `${t.scrollHeight}px`; }
+  }, [value]);
   const items = value.length ? value : [""];
   return (
     <ul className="bl" aria-label={label}>

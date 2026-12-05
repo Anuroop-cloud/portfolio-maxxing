@@ -2,8 +2,9 @@ import type { Education, Experience } from "../../content/types";
 import { move, removeAt, setAt, useStore } from "../store";
 import { BulletList, Btn, Empty, InlineText, PageHeader } from "../ui";
 
-const blankExp: Experience = { company: "", role: "", type: "", location: "", start: "", end: "", highlights: [] };
-const blankEdu: Education = { school: "", location: "", degree: "", detail: "", end: "" };
+const newId = () => Math.random().toString(16).slice(2, 10);
+const blankExp = (): Experience => ({ id: newId(), company: "", role: "", type: "", location: "", start: "", end: "", highlights: [] });
+const blankEdu = (): Education => ({ id: newId(), school: "", location: "", degree: "", detail: "", end: "" });
 
 export function ExperiencePage() {
   const { site, updateContent } = useStore();
@@ -13,8 +14,8 @@ export function ExperiencePage() {
   const setEdu = (i: number, patch: Partial<Education>) => updateContent((x) => ({ ...x, education: setAt(x.education, i, { ...x.education[i], ...patch }) }));
   return (
     <div className="page">
-      <PageHeader icon="💼" title="Experience & education" subtitle="This feeds your public page. Your resume has its own copy, so you can word things differently there."
-        actions={<Btn kind="primary" onClick={() => updateContent((x) => ({ ...x, experience: [blankExp, ...x.experience] }))}>+ Role</Btn>} />
+      <PageHeader icon="💼" title="Experience & education" subtitle="This feeds your public page and every resume. Edit a fact here and your resumes follow, except fields you reworded on a resume."
+        actions={<Btn kind="primary" onClick={() => updateContent((x) => ({ ...x, experience: [blankExp(), ...x.experience] }))}>+ Role</Btn>} />
       {c.experience.length === 0 && <Empty icon="💼" title="No roles yet"><p>Import your resume or LinkedIn export to fill this in, or add a role.</p></Empty>}
       {c.experience.map((e, i) => (
         <section className="block entry" key={i}>
@@ -40,7 +41,7 @@ export function ExperiencePage() {
         </section>
       ))}
 
-      <div className="block-head"><h2 className="h2-lg">🎓 Education</h2><Btn small kind="quiet" onClick={() => updateContent((x) => ({ ...x, education: [...x.education, blankEdu] }))}>+ School</Btn></div>
+      <div className="block-head"><h2 className="h2-lg">🎓 Education</h2><Btn small kind="quiet" onClick={() => updateContent((x) => ({ ...x, education: [...x.education, blankEdu()] }))}>+ School</Btn></div>
       {c.education.map((e, i) => (
         <section className="block entry" key={i}>
           <div className="entry-grid">

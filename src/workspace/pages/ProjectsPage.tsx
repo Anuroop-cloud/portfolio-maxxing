@@ -192,7 +192,7 @@ function ProjectDetail({ slug }: { slug: string }) {
       const r = await api<Resume>("/app/resume");
       const key = (s: string) => s.split(/\s+[—–-]\s+|\s*\|\s*/)[0].trim().toLowerCase();
       if (r.projects.some((x) => key(x.name) === key(p.title))) { setMsg({ tone: "ok", text: "Already on your master resume." }); return; }
-      r.projects.push({ name: p.tagline ? `${p.title} — ${p.tagline}` : p.title, stack: p.stack.slice(0, 6).join(", "), link: p.repo || p.live, bullets: p.highlights.slice(0, 3) });
+      r.projects.push({ name: p.tagline ? `${p.title} — ${p.tagline}` : p.title, stack: p.stack.slice(0, 6).join(", "), link: p.repo || p.live, bullets: p.highlights.slice(0, 3), ref: p.slug, own: [] });
       await api("/app/resume", { method: "PUT", json: r });
       setMsg({ tone: "ok", text: "Added to your master resume." });
     } catch (e) { setMsg({ tone: "error", text: (e as Error).message }); } finally { setBusy(false); }

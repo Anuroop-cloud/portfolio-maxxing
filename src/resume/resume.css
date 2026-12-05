@@ -29,6 +29,16 @@
 .rd-bullets strong { font-weight: 700; color: inherit; }
 .rd-skills { padding-left: 0.15in; font-size: 10pt; line-height: 1.25; }
 
+/* Editable page (Word-style). Placeholders for empty fields appear when you hover the entry. */
+.rd-editing .rd-ed { outline: none; border-radius: 2px; cursor: text; transition: background .1s; }
+.rd-editing .rd-ed:hover { background: rgba(35, 131, 226, .10); }
+.rd-editing .rd-ed:focus { background: rgba(35, 131, 226, .14); box-shadow: 0 0 0 1.5px rgba(35, 131, 226, .55); }
+.rd-editing .rd-ed:empty::before { content: ""; }
+.rd-editing .rd-entry:hover .rd-ed:empty::before, .rd-editing .rd-head:hover .rd-ed:empty::before,
+.rd-editing .rd-skills:hover .rd-ed:empty::before, .rd-editing .rd-ed:focus:empty::before {
+  content: attr(data-ph); color: #9a9a9a; font-style: italic; }
+@media print { .rd-ed:empty { display: none; } .rd-editing .rd-ed { background: none !important; box-shadow: none !important; } }
+
 @page { size: letter; margin: 0; }
 @media print {
   html, body { background: #fff !important; padding: 0 !important; margin: 0 !important; }
